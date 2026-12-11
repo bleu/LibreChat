@@ -94,8 +94,6 @@ export function createDiscordIngressRuntime(deps: {
         at,
       ),
     observe: createDiscordTelemetry({ logger: deps.logger, metrics: deps.metrics }).ingress,
-    workerPlane: async () =>
-      Boolean(deps.queue && (await deps.readSettings()).worker.placement !== 'legacy'),
     serviceToken: deps.serviceToken,
     slackToken: deps.slackToken,
     security: deps.security,
@@ -106,7 +104,12 @@ export function createDiscordIngressRuntime(deps: {
       }),
     policy: async () => {
       const config = await deps.readSettings();
-      return config.enabled ? config.ingress : null;
+      return config.enabled
+        ? {
+            ...config.ingress,
+            workerPlane: Boolean(deps.queue && config.worker.placement !== 'legacy'),
+          }
+        : null;
     },
     submit: (event, security, bodyHash, publicCheckDeadline, direct) =>
       tenantStorage.run({ tenantId: security.tenantId }, async () => {
