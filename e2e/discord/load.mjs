@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
 import { performance } from 'node:perf_hooks';
+import { workers } from './workers.mjs';
 
 const require = createRequire(new URL('../../packages/data-schemas/package.json', import.meta.url));
 const mongoose = require('mongoose');
@@ -119,4 +120,6 @@ async function quota() {
   }
 }
 
-console.log(JSON.stringify({ quota: await quota() }, null, 2));
+console.log(
+  JSON.stringify({ quota: await quota(), workers: await workers(values.redisSocket) }, null, 2),
+);
