@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
 import { performance } from 'node:perf_hooks';
 import { workers } from './workers.mjs';
+import { pacing } from './pacing.mjs';
 
 const require = createRequire(new URL('../../packages/data-schemas/package.json', import.meta.url));
 const mongoose = require('mongoose');
@@ -120,6 +121,19 @@ async function quota() {
   }
 }
 
-console.log(
-  JSON.stringify({ quota: await quota(), workers: await workers(values.redisSocket) }, null, 2),
-);
+const mongo = await MongoMemoryServer.create();
+try {
+  console.log(
+    JSON.stringify(
+      {
+        quota: await quota(),
+        workers: await workers(values.redisSocket),
+        pacing: await pacing(mongo.getUri('pace'), values.redisSocket),
+      },
+      null,
+      2,
+    ),
+  );
+} finally {
+  await mongo.stop();
+}
