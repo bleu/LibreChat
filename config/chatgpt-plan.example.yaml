@@ -1,0 +1,24 @@
+version: 1.3.19
+interface:
+  endpointsMenu: true
+  modelSelect: true
+  mcpServers:
+    use: true
+endpoints:
+  custom:
+    - name: 'ChatGPT Plan'
+      apiKey: 'local-plan-authorization'
+      baseURL: 'https://api.openai.com/v1'
+      chatgptPlan: true
+      models:
+        default: ['gpt-6.2-sol']
+        fetch: false
+      titleConvo: false
+      addParams:
+        useResponsesApi: true
+mcpServers:
+  plan-check:
+    type: stdio
+    command: node
+    args:
+      - config/chatgpt-plan-tool.cjs

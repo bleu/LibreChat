@@ -14,6 +14,7 @@ import type {
   AnthropicModelOptions,
   ProviderInitializeParams,
 } from '~/types';
+import { CHATGPT_PLAN_URL, createChatGPTPlanFetch } from '~/endpoints/openai/chatgptPlan.mjs';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { extractDefaultParams } from '~/endpoints/openai/llm';
@@ -369,7 +370,24 @@ export async function initializeCustom(
       modelOptions,
       inferenceParameters,
     };
-    options = getOpenAIConfig(apiKey, finalClientOptions, endpoint);
+    const openAIOptions = getOpenAIConfig(apiKey, finalClientOptions, endpoint);
+    if (endpointConfig.chatgptPlan) {
+      const ownerId = process.env.CHATGPT_PLAN_OWNER_ID;
+      if (
+        !ownerId ||
+        userId !== ownerId ||
+        process.env.HOST !== '127.0.0.1' ||
+        baseURL !== CHATGPT_PLAN_URL ||
+        userProvidesKey ||
+        userProvidesURL ||
+        openAIOptions.llmConfig.useResponsesApi !== true ||
+        !openAIOptions.configOptions
+      ) {
+        throw new Error('ChatGPT plan access requires the authorized local LibreChat account.');
+      }
+      openAIOptions.configOptions.fetch = createChatGPTPlanFetch(ownerId);
+    }
+    options = openAIOptions;
     if (options != null) {
       options.useLegacyContent = true;
       options.endpointTokenConfig = endpointTokenConfig;

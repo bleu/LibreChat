@@ -2581,6 +2581,7 @@ export const endpointSchema = baseEndpointSchema.merge(
     /** Limit this YAML custom endpoint to one tenant. Omit for deployment-wide endpoints. */
     tenantId: tenantIdSchema.optional(),
     apiKey: z.string(),
+    chatgptPlan: z.boolean().optional(),
     /** Masked preview of the API key, stored at write time so admin
      * reads can show which key is configured without returning the secret. */
     apiKeyPreview: z.string().optional(),

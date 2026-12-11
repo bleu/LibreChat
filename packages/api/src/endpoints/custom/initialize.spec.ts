@@ -53,6 +53,7 @@ function createParams(overrides: {
   userApiKey?: string;
   expiresAt?: string;
   headers?: Record<string, string>;
+  userId?: string;
 }): BaseInitializeParams {
   const { apiKey = 'sk-test-key', baseURL = 'https://api.example.com/v1' } = overrides;
 
@@ -72,7 +73,7 @@ function createParams(overrides: {
 
   return {
     req: {
-      user: { id: 'user-1' },
+      user: { id: overrides.userId ?? 'user-1' },
       body: { key: overrides.expiresAt ?? '2099-01-01' },
       config: {},
     } as unknown as BaseInitializeParams['req'],
@@ -176,6 +177,36 @@ describe('initializeCustom – Agents API user key resolution', () => {
 
     expect(params.db.getUserKeyValues).not.toHaveBeenCalled();
   });
+});
+
+describe('initializeCustom – ChatGPT plan ownership', () => {
+  const owner = '0123456789abcdef01234567';
+
+  it.each([
+    ['127.0.0.1', 'another-user'],
+    ['0.0.0.0', owner],
+  ])(
+    'refuses plan access on %s for %s outside the authorized local scope',
+    async (host, userId) => {
+      jest.replaceProperty(process, 'env', {
+        ...process.env,
+        HOST: host,
+        CHATGPT_PLAN_OWNER_ID: owner,
+      });
+      const key = 'local-plan-authorization';
+      const baseURL = 'https://api.openai.com/v1';
+      const params = createParams({ apiKey: key, baseURL, userId });
+      mockGetCustomEndpointConfig.mockReturnValue({ apiKey: key, baseURL, chatgptPlan: true });
+      mockGetOpenAIConfig.mockReturnValueOnce({
+        llmConfig: { model: 'gpt-6.2-sol', useResponsesApi: true },
+        configOptions: {},
+      });
+
+      await expect(initializeCustom(params)).rejects.toThrow(
+        'ChatGPT plan access requires the authorized local LibreChat account.',
+      );
+    },
+  );
 });
 
 describe('initializeCustom – OpenAI-compatible header forwarding', () => {
