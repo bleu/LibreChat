@@ -135,8 +135,9 @@ export function createDiscordInboxStorage(
       eventId: string,
       fingerprint: string,
       payload: string,
-      ack: Date,
+      received: Date,
     ): Promise<Settlement> {
+      const limits = discordChannelConfigSchema.shape.inbox.parse(await readPolicy());
       const key = { tenantId: tenant() ?? null, applicationId, eventId, fingerprint };
       const row = await model.updateOne(
         { ...key, direct: true, state: 'direct', ...(await liveDirect()) },
@@ -144,8 +145,8 @@ export function createDiscordInboxStorage(
           $set: {
             state: 'queued',
             encryptedPayload: discordInboxCiphertext.parse(payload),
-            replyReadyAt: ack,
-            ackDeadline: ack,
+            replyReadyAt: new Date(+received + limits.receiptFallbackMs),
+            ackDeadline: new Date(+received + 3000),
           },
           $unset: { direct: '', leaseUntil: '' },
         },
