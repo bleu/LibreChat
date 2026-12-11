@@ -82,6 +82,7 @@ async function quota(uri) {
     let capacity = 0;
     let duplicateReplays = 0;
     let minuteResets = 0;
+    let evictedRateKeys = 0;
     let highWater = 0;
     const start = performance.now();
     await tenantStorage.run({ tenantId }, async () => {
@@ -159,6 +160,20 @@ async function quota(uri) {
       let time = Date.now();
       if (time % 60000 > 55000) await delay(60100 - (time % 60000));
       assert.equal((await submit(0, '405')).ok, true);
+      if (clients.length) {
+        const owner = await connections[0].connection
+          .collection('discordinboxes')
+          .findOne(
+            { tenantId, applicationId: fresh.applicationId, eventId: '405' },
+            { projection: { 'reservation.rates': 1 } },
+          );
+        assert.equal(owner?.reservation?.rates.length, 3);
+        // Remove only this fixture's three synthetic keys in its dedicated random prefix.
+        evictedRateKeys = await clients[0].del(
+          ...owner.reservation.rates.map((id) => 'discord:admission:' + id),
+        );
+        assert.equal(evictedRateKeys, 3);
+      }
       assert.equal((await submit(1, '406')).code, 'rate_limited');
       time = Date.now();
       await delay(60100 - (time % 60000));
@@ -183,6 +198,7 @@ async function quota(uri) {
       eventDuplicateKeyErrors: duplicateEvents,
       duplicateReplays,
       minuteResets,
+      evictedRateKeys,
       highWater,
       rates: values.redisSocket ? 'redis' : 'mongo',
       elapsedMs: Math.round(performance.now() - start),
