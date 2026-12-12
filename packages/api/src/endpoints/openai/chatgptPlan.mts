@@ -222,13 +222,14 @@ export function createChatGPTPlan(
           const code = callback.searchParams.get('code');
           const issuedId = callback.searchParams.get('client_id');
           const clientId = registration?.clientId ?? issuedId;
-          if (
-            !code ||
-            !clientId ||
-            !/^oaiapp_[a-zA-Z0-9_-]+$/.test(clientId) ||
-            (issuedId && clientId !== issuedId)
-          ) {
-            throw new PlanError('invalid_callback');
+          if (!code) {
+            throw new PlanError('missing_authorization_code');
+          }
+          if (!clientId || clientId === dynamicClient) {
+            throw new PlanError('missing_client_registration');
+          }
+          if (issuedId && clientId !== issuedId) {
+            throw new PlanError('chatgpt_client_mismatch');
           }
           const result = await exchange(
             {

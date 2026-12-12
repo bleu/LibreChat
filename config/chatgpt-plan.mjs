@@ -5,6 +5,20 @@ import {
   createChatGPTPlan,
 } from '../packages/api/src/endpoints/openai/chatgptPlan.mts';
 
+const signInErrors = new Set([
+  'invalid_callback',
+  'invalid_client',
+  'access_denied',
+  'missing_authorization_code',
+  'missing_client_registration',
+  'chatgpt_client_mismatch',
+  'chatgpt_plan_permission_missing',
+  'chatgpt_account_mismatch',
+  'invalid_grant',
+  'identity_verification_failed',
+  'authorization_failed',
+]);
+
 async function main() {
   const operation = process.argv[2];
   const plan = createChatGPTPlan(CHATGPT_PLAN_DIRECTORY, process.env.CHATGPT_PLAN_OWNER_ID);
@@ -29,7 +43,7 @@ async function main() {
 
   const origin = 'http://127.0.0.1:37418';
   const callback = origin + '/auth/callback';
-  let attempt;
+  const attempts = new Map();
   let connected = false;
   const server = createServer(async (req, res) => {
     res.setHeader('cache-control', 'no-store');
@@ -45,6 +59,7 @@ async function main() {
     }
     const url = new URL(req.url, origin);
     if (req.method === 'GET' && url.pathname === '/') {
+      res.setHeader('referrer-policy', 'same-origin');
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html>
 <title>Connect ChatGPT to LibreChat</title>
 <main>
@@ -58,7 +73,10 @@ async function main() {
     }
     if (req.method === 'POST' && url.pathname === '/connect' && req.headers.origin === origin) {
       try {
-        attempt = await plan.begin(callback);
+        const attempt = await plan.begin(callback);
+        const state = attempt.url.searchParams.get('state');
+        attempts.set(state, attempt);
+        setTimeout(() => attempts.delete(state), 10 * 60_000).unref();
         res.writeHead(303, { location: attempt.url.href }).end();
       } catch {
         res.writeHead(303, { location: '/failed' }).end();
@@ -67,22 +85,18 @@ async function main() {
     }
     if (req.method === 'GET' && url.pathname === '/auth/callback') {
       try {
+        const state = url.searchParams.get('state');
+        const attempt = attempts.get(state);
         if (!attempt) {
           throw new Error('invalid_callback');
         }
+        attempts.delete(state);
         await attempt.complete(url);
         connected = true;
         console.log('ChatGPT plan permission granted and identity verified.');
         res.writeHead(303, { location: '/connected' }).end();
       } catch (error) {
-        const known = [
-          'invalid_callback',
-          'invalid_client',
-          'access_denied',
-          'chatgpt_plan_permission_missing',
-          'chatgpt_account_mismatch',
-        ];
-        const code = known.includes(error.message) ? error.message : 'authorization_failed';
+        const code = signInErrors.has(error.message) ? error.message : 'authorization_failed';
         console.error('ChatGPT sign-in status:', code);
         res.writeHead(303, { location: '/failed?status=' + code }).end();
       }
@@ -95,11 +109,11 @@ async function main() {
       return;
     }
     if (req.method === 'GET' && url.pathname === '/failed') {
+      const code = url.searchParams.get('status');
+      const reason = signInErrors.has(code) ? ` (${code})` : '';
       res
         .writeHead(400, { 'content-type': 'text/plain; charset=utf-8' })
-        .end(
-          'ChatGPT sign-in failed. Check the local command for its status and start a new connection.',
-        );
+        .end(`ChatGPT sign-in failed${reason}. Go back to the local sign-in page to try again.`);
       return;
     }
     res.writeHead(404).end();
