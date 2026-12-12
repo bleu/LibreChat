@@ -53,6 +53,10 @@ export function normalizeOpenIdIssuer(issuer: string | undefined): string | unde
   return normalized.slice(0, -OPENID_DISCOVERY_PATH.length) || undefined;
 }
 
+export function isChatGPTLoginIssuer(issuer: string | undefined): boolean {
+  return normalizeOpenIdIssuer(issuer) === 'https://auth.openai.com';
+}
+
 function getIssuerFromSource(source: OpenIdIssuerSource | null | undefined): string | undefined {
   if (source == null) return undefined;
 
@@ -78,7 +82,9 @@ export function getOpenIdIssuer(
 
 function isLegacyOpenIdIssuer(openidIssuer: string | undefined): boolean {
   const loginIssuer = normalizeOpenIdIssuer(process.env.OPENID_ISSUER);
-  return openidIssuer != null && loginIssuer != null && openidIssuer === loginIssuer;
+  return (
+    openidIssuer != null && openidIssuer === loginIssuer && !isChatGPTLoginIssuer(openidIssuer)
+  );
 }
 
 function hasOpenIdLookupValue(value: string | undefined): value is string {
@@ -381,6 +387,9 @@ export async function createOpenIDUser({
     getAppConfig,
     getBalanceConfig,
     lookup: () => findOpenIDUser(lookup),
+    unresolvedConflictError: isChatGPTLoginIssuer(profile.openidIssuer)
+      ? ErrorTypes.AUTH_FAILED
+      : undefined,
     createUserIfAbsent,
     findBalanceByUser,
   });

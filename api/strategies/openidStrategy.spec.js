@@ -142,6 +142,8 @@ jest.mock('openid-client', () => {
       expires_in: 3600,
     }),
     customFetch: Symbol('customFetch'),
+    enableNonRepudiationChecks: jest.fn(),
+    ClientSecretBasic: jest.fn(() => 'fixture-basic-client-auth'),
   };
 });
 
@@ -291,7 +293,105 @@ describe('setupOpenId', () => {
     verifyCallback = require('openid-client/passport').__getVerifyCallbackByName('openid');
   });
 
+  describe('ChatGPT website accounts', () => {
+    beforeEach(() => {
+      process.env.OPENID_ISSUER = 'https://auth.openai.com';
+      process.env.OPENID_CLIENT_ID = 'oaiapp_fixture';
+      jest.replaceProperty(process, 'env', { ...process.env, ALLOW_SOCIAL_REGISTRATION: 'true' });
+      getOpenIdIssuer.mockReturnValueOnce(process.env.OPENID_ISSUER);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('binds the verified email to the issuer, client and signed subject', async () => {
+      const { user } = await validate(tokenset);
+
+      expect(user).toMatchObject({
+        email: tokenset.claims().email,
+        name: tokenset.claims().name,
+        emailVerified: true,
+        openidId: 'oaiapp_fixture:1234',
+        openidIssuer: 'https://auth.openai.com',
+      });
+      expect(findUser).toHaveBeenCalledTimes(1);
+      expect(findUser).toHaveBeenCalledWith({
+        openidId: 'oaiapp_fixture:1234',
+        openidIssuer: 'https://auth.openai.com',
+      });
+    });
+
+    it('does not create a user when social registration is disabled', async () => {
+      process.env.ALLOW_SOCIAL_REGISTRATION = 'false';
+
+      const result = await validate(tokenset);
+
+      expect(result).toEqual({ user: false, details: { message: ErrorTypes.AUTH_FAILED } });
+      expect(createUserIfAbsent).not.toHaveBeenCalled();
+    });
+
+    it('rejects an email collision without linking the account', async () => {
+      createUserIfAbsent.mockResolvedValue({ ok: false, error: 'user_exists' });
+
+      const result = await validate(tokenset);
+
+      expect(result).toEqual({ user: false, details: { message: ErrorTypes.AUTH_FAILED } });
+      expect(findUser).toHaveBeenCalledTimes(2);
+      expect(updateUser).not.toHaveBeenCalled();
+    });
+
+    it('keeps an existing ChatGPT account accessible when social registration is disabled', async () => {
+      process.env.ALLOW_SOCIAL_REGISTRATION = 'false';
+      findUser.mockResolvedValue({
+        _id: 'returning-user',
+        email: tokenset.claims().email,
+        provider: 'openid',
+        openidId: 'oaiapp_fixture:1234',
+        openidIssuer: 'https://auth.openai.com',
+      });
+
+      const { user } = await validate(tokenset);
+
+      expect(user._id).toBe('returning-user');
+      expect(createUserIfAbsent).not.toHaveBeenCalled();
+    });
+  });
+
   describe('clientMetadata construction in setupOpenId', () => {
+    it('uses HTTP Basic client authentication for a confidential ChatGPT website client', async () => {
+      const client = require('openid-client');
+      process.env.OPENID_ISSUER = 'https://auth.openai.com';
+
+      await setupOpenId();
+
+      expect(client.ClientSecretBasic).toHaveBeenCalledWith('fake_client_secret');
+      expect(client.discovery).toHaveBeenCalledWith(
+        new URL('https://auth.openai.com'),
+        'fake_client_id',
+        expect.objectContaining({ token_endpoint_auth_method: 'client_secret_basic' }),
+        'fixture-basic-client-auth',
+        expect.any(Object),
+      );
+    });
+
+    it('uses PKCE and verifies OpenAI ID token signatures for website sign-in', async () => {
+      const client = require('openid-client');
+      process.env.OPENID_ISSUER = 'https://auth.openai.com';
+      process.env.OPENID_CLIENT_ID = 'oaiapp_fixture';
+      delete process.env.OPENID_CLIENT_SECRET;
+
+      await setupOpenId();
+
+      expect(client.discovery).toHaveBeenCalledWith(
+        new URL('https://auth.openai.com'),
+        'oaiapp_fixture',
+        expect.objectContaining({ token_endpoint_auth_method: 'none' }),
+        undefined,
+        expect.objectContaining({ execute: [client.enableNonRepudiationChecks] }),
+      );
+    });
+
     let openidClient;
 
     beforeEach(() => {

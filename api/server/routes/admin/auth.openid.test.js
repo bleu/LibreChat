@@ -330,6 +330,17 @@ describe('admin OpenID sign-in keeps the admin PKCE challenge', () => {
     });
   });
 
+  it('does not advertise website ChatGPT sign-in in the admin panel', async () => {
+    createIdp(discovery(['S256']));
+    await setupOpenId();
+    process.env.OPENID_ISSUER = 'https://auth.openai.com';
+
+    const check = await request(createApp()).get('/api/admin/oauth/openid/check');
+
+    expect(check.status).toBe(404);
+    expect(check.body.error_code).toBe('OPENID_NOT_CONFIGURED');
+  });
+
   it.each([
     ['leaves the nonce out', null],
     ['carries the nonce of another request', 'another-requests-nonce'],

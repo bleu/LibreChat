@@ -1,6 +1,6 @@
 import React from 'react';
 
-const SocialButton = ({ id, enabled, serverDomain, oauthPath, Icon, label }) => {
+const SocialButton = ({ id, enabled, serverDomain, oauthPath, Icon, label, chatgpt = false }) => {
   if (!enabled) {
     return null;
   }
@@ -11,6 +11,7 @@ const SocialButton = ({ id, enabled, serverDomain, oauthPath, Icon, label }) => 
         aria-label={`${label}`}
         className="border-border-light bg-surface-primary text-text-primary hover:bg-surface-tertiary flex w-full items-center space-x-3 rounded-2xl border px-5 py-3 transition-colors duration-200"
         href={`${serverDomain}/oauth/${oauthPath}`}
+        data-oai-siwc-button={chatgpt ? '' : undefined}
         data-testid={id}
       >
         <Icon />

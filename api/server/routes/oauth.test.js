@@ -94,6 +94,7 @@ function getOAuthRouter() {
 function createApp(sessionMessages) {
   const app = express();
   app.use((req, _res, next) => {
+    req.sessionID = req.get('x-fixture-session');
     if (sessionMessages) {
       req.session = { messages: [...sessionMessages] };
     }
@@ -151,6 +152,29 @@ describe('OAuth route failure logging', () => {
       expect.any(Function),
     );
     expect(mockOAuthHandler).toHaveBeenCalled();
+  });
+
+  it('accepts a ChatGPT callback once and only in the browser session that initiated it', async () => {
+    const issuer = process.env.OPENID_ISSUER;
+    process.env.OPENID_ISSUER = 'https://auth.openai.com';
+    try {
+      const app = createApp();
+      const callback = '/oauth/openid/callback?state=random-state&code=fixture-code';
+      await request(app).get('/oauth/openid').set('x-fixture-session', 'original').expect(404);
+      await request(app).get(callback).set('x-fixture-session', 'other').expect(302);
+      const results = await Promise.all([
+        request(app).get(callback).set('x-fixture-session', 'original'),
+        request(app).get(callback).set('x-fixture-session', 'original'),
+      ]);
+      expect(results.map((result) => result.status).sort()).toEqual([204, 302]);
+      expect(mockOpenIDCallbackMiddleware).toHaveBeenCalledTimes(1);
+    } finally {
+      if (issuer === undefined) {
+        delete process.env.OPENID_ISSUER;
+      } else {
+        process.env.OPENID_ISSUER = issuer;
+      }
+    }
   });
 
   it('wires the package error handler into the /oauth/error route', async () => {

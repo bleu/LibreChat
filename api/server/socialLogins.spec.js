@@ -8,6 +8,7 @@ const mockOpenIdJwtLogin = jest.fn(() => 'openid-jwt-strategy');
 const mockSetupOpenId = jest.fn();
 const mockSetupSaml = jest.fn();
 const mockIsEnabled = jest.fn();
+const mockIsChatGPTLoginIssuer = jest.fn();
 const mockShouldUseSecureCookie = jest.fn(() => true);
 const mockRegisterOpenIdWithRetry = jest.fn(
   async ({ setupOpenId, registerJwtStrategy, reuseTokens }) => {
@@ -41,6 +42,7 @@ jest.mock('passport', () => ({
   session: (...args) => mockPassportSession(...args),
 }));
 jest.mock('librechat-data-provider', () => ({
+  Time: { TEN_MINUTES: 600000 },
   CacheKeys: {
     OPENID_SESSION: 'openid-session',
     SAML_SESSION: 'saml-session',
@@ -49,6 +51,7 @@ jest.mock('librechat-data-provider', () => ({
 jest.mock('@librechat/api', () => ({
   math: (...args) => mockMath(...args),
   isEnabled: (...args) => mockIsEnabled(...args),
+  isChatGPTLoginIssuer: (...args) => mockIsChatGPTLoginIssuer(...args),
   shouldUseSecureCookie: (...args) => mockShouldUseSecureCookie(...args),
   registerOpenIdWithRetry: (...args) => mockRegisterOpenIdWithRetry(...args),
 }));
@@ -93,6 +96,7 @@ describe('configureSocialLogins OpenID session expiry', () => {
     setupOpenIdEnv();
     mockSetupOpenId.mockResolvedValue({ issuer: 'https://issuer.example.com' });
     mockIsEnabled.mockImplementation((value) => value === 'true');
+    mockIsChatGPTLoginIssuer.mockImplementation((issuer) => issuer === 'https://auth.openai.com');
   });
 
   afterAll(() => {
@@ -152,6 +156,18 @@ describe('configureSocialLogins OpenID session expiry', () => {
       }),
     );
     expect(mockPassportUse).not.toHaveBeenCalled();
+  });
+
+  it('keeps the ChatGPT website authorization cookie short-lived', async () => {
+    process.env.OPENID_ISSUER = 'https://auth.openai.com';
+    process.env.SESSION_EXPIRY = '3600000';
+    await configureSocialLogins({ use: jest.fn() });
+
+    expect(mockSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cookie: expect.objectContaining({ maxAge: 600000, secure: true }),
+      }),
+    );
   });
 
   it('passes OpenID strategy wiring and both retry sources to the API package', async () => {

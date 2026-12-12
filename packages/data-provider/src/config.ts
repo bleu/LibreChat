@@ -4037,6 +4037,7 @@ export type TStartupConfig = {
    *  deployment's base config as the list route resolves it; post-login only. */
   conversationListLimits?: TConversationListConfig;
   openidLabel: string;
+  openidProvider?: 'chatgpt';
   openidImageUrl: string;
   openidAutoRedirect: boolean;
   samlLabel: string;

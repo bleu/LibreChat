@@ -62,7 +62,7 @@ function hasStartBalance(balanceConfig?: BalanceConfig | null): boolean {
  * config (its role's overrides, in its tenant if any) and that config's email-domain policy
  * applies. The caller then refreshes it like any account its lookup finds. A user this request
  * created continues under the config it was created under. A conflict the lookup cannot account
- * for throws.
+ * for returns the configured login error or throws.
  *
  * It resolves to the winner's account only once the winner finished provisioning it. When the
  * config new users are created under sets a start balance, the balance must exist:
@@ -80,6 +80,7 @@ export async function createUserOnce({
   getBalanceConfig,
   lookup,
   strategyName,
+  unresolvedConflictError,
   createUserIfAbsent,
   findBalanceByUser,
 }: {
@@ -90,6 +91,7 @@ export async function createUserOnce({
   getBalanceConfig: GetBalanceConfig;
   lookup: () => Promise<LoginUserResolution>;
   strategyName: string;
+  unresolvedConflictError?: string;
   createUserIfAbsent: CreateUserIfAbsent;
   findBalanceByUser: FindBalanceByUser;
 }): Promise<FirstLoginResult> {
@@ -116,6 +118,9 @@ export async function createUserOnce({
   const resolution = await lookup();
   if (resolution.error) return { user: null, error: resolution.error, created: false };
   if (!resolution.user) {
+    if (unresolvedConflictError) {
+      return { user: null, error: unresolvedConflictError, created: false };
+    }
     throw new Error(
       `[${strategyName}] New user conflicts with an account the lookup cannot resolve`,
     );

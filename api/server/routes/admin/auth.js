@@ -12,6 +12,7 @@ const {
 } = require('@librechat/data-schemas');
 const {
   isEnabled,
+  isChatGPTLoginIssuer,
   TENANT_CONTEXT_REQUIRED,
   createPreAuthTenantGuard,
   requirePreAuthTenantContext,
@@ -53,6 +54,9 @@ const setBalanceConfig = createSetBalanceConfig({
 const router = express.Router();
 
 function getOptionalOpenIdConfig() {
+  if (isChatGPTLoginIssuer(process.env.OPENID_ISSUER)) {
+    return null;
+  }
   try {
     return getOpenIdConfig();
   } catch {

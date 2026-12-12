@@ -1,8 +1,21 @@
 # ChatGPT plan usage on a personal LibreChat instance
 
+## ChatGPT sign-in on a hosted LibreChat site
+
+The standard LibreChat sign-in page offers **Continue with ChatGPT** when OpenID is configured with OpenAI's issuer. The site creates a LibreChat session from the verified OpenAI identity and applies its existing user and email-domain admission rules.
+
+1. Register a website OAuth client in the owning OpenAI Platform organization and submit it for review. During review, test with an account in that organization. Publish the approved client before inviting users outside it. Register the exact HTTPS callback `https://your-site.example/oauth/openid/callback`. Use the staging site's exact URL for its client. [Register an OpenAI OAuth client](https://developers.openai.com/siwc/request-client-id)
+2. Enable `ALLOW_SOCIAL_LOGIN=true`. Set `OPENID_ISSUER=https://auth.openai.com`, `OPENID_CLIENT_ID` to the approved client ID, `OPENID_CALLBACK_URL=/oauth/openid/callback`, `OPENID_USE_PKCE=true`, and a generated `OPENID_SESSION_SECRET`. Set `DOMAIN_SERVER` to the backend's HTTPS origin and `DOMAIN_CLIENT` to the browser-facing HTTPS origin. Register the OAuth client as public with authentication method `none`, or as confidential with `client_secret_basic` and put `OPENID_CLIENT_SECRET` in the deployment's secret store. Use `OPENID_REUSE_TOKENS=false` so LibreChat manages its own session.
+3. Include `openid` in `registration.socialLogins` if you customize the list. Enable `ALLOW_SOCIAL_REGISTRATION=true` to let authorized users create their LibreChat account on first sign-in. Set `registration.allowedDomains` to the domains allowed to enroll. Existing accounts keep their current sign-in method unless they have the exact registered ChatGPT identity. The admin panel uses its existing sign-in methods.
+4. For multiple LibreChat replicas, configure the shared Redis cache and the same `OPENID_SESSION_SECRET`. Verify a first sign-in and a returning user from the approved workspace before enabling this for the team.
+
+If OpenAI shows `3p_login_workspace_scope_denied`, the administrator of the app or workspace must confirm access for that account. A website identity grant uses `openid profile email`. Use of each person's ChatGPT plan in the hosted deployment requires separate OpenAI approval and validation. [Website sign-in](https://developers.openai.com/siwc/website) · [Hosted plan usage](https://developers.openai.com/siwc/token-sharing-open-source)
+
+## Personal plan test
+
 The Bleu fork starts at LibreChat-AI/LibreChat `v0.8.9` (`d4e85d2205c78413ee27d631d7e3b7313556f21d`). Keep that commit as the base when reviewing this integration.
 
-This configuration requires an eligible ChatGPT Plus or Pro account in a workspace that grants the app plan usage. The open-source flow registers a client for that user and workspace on first consent. Use a local LibreChat installation under the account holder's control. A remote runtime requires exclusive control by the account holder under the published terms. Contact OpenAI through the interest form for the a proposed shared LibreChat service before using ChatGPT plans there. [Quickstart](https://developers.openai.com/siwc/quickstart) · [Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) · [Interest form](https://openai.com/form/sign-in-with-chatgpt-interest/)
+This configuration requires an eligible ChatGPT Plus or Pro account in a workspace that grants the app plan usage. The open-source flow registers a client for that user and workspace on first consent. Use a local LibreChat installation under the account holder's control. A remote runtime requires exclusive control by the account holder under the published terms. Contact OpenAI through the interest form for a proposed shared LibreChat service before using ChatGPT plans there. [Quickstart](https://developers.openai.com/siwc/quickstart) · [Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) · [Interest form](https://openai.com/form/sign-in-with-chatgpt-interest/)
 
 ## Start LibreChat locally
 

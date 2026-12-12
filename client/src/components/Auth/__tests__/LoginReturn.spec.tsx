@@ -5,6 +5,7 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { TStartupConfig } from 'librechat-data-provider';
+import SocialLoginRender from '../SocialLoginRender';
 import { SESSION_KEY } from '~/utils/redirect';
 import SocialButton from '../SocialButton';
 import Login from '../Login';
@@ -25,6 +26,7 @@ jest.mock('~/hooks/AuthContext', () => ({
   useAuthContext: () => ({ error: undefined, setError: mockSetError, login: jest.fn() }),
 }));
 jest.mock('../LoginForm', () => () => null);
+jest.mock('../PasskeySignIn', () => () => null);
 
 const destination = '/code/setup/setup-attempt';
 const entry = `/login?redirect_to=${encodeURIComponent(destination)}`;
@@ -78,4 +80,19 @@ it('persists the same setup destination before automatic OIDC navigation', async
     expect(window.location.href).toBe('http://localhost:3080/librechat/oauth/openid'),
   );
   expect(sessionStorage.getItem(SESSION_KEY)).toBe(destination);
+});
+
+it('offers ChatGPT in the existing sign-in choices and keeps the native OAuth route', () => {
+  mockConfig = {
+    ...mockConfig,
+    openidLoginEnabled: true,
+    openidProvider: 'chatgpt',
+    openidLabel: 'Continue with OpenID',
+    socialLoginEnabled: true,
+    socialLogins: ['openid'],
+  };
+  render(<SocialLoginRender startupConfig={mockConfig as TStartupConfig} />);
+  const button = screen.getByRole('link', { name: 'com_auth_chatgpt_login' });
+  expect(button).toHaveAttribute('data-oai-siwc-button');
+  expect(button).toHaveAttribute('href', 'http://localhost:3080/librechat/oauth/openid');
 });

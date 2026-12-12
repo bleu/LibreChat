@@ -1,9 +1,10 @@
 const passport = require('passport');
 const session = require('express-session');
-const { CacheKeys } = require('librechat-data-provider');
+const { CacheKeys, Time } = require('librechat-data-provider');
 const {
   math,
   isEnabled,
+  isChatGPTLoginIssuer,
   shouldUseSecureCookie,
   registerOpenIdWithRetry,
 } = require('@librechat/api');
@@ -49,7 +50,9 @@ const getOpenIdSessionExpiry = () => {
  */
 async function configureOpenId(app, appConfig) {
   logger.info('Configuring OpenID Connect...');
-  const sessionExpiry = getOpenIdSessionExpiry();
+  const sessionExpiry = isChatGPTLoginIssuer(process.env.OPENID_ISSUER)
+    ? Time.TEN_MINUTES
+    : getOpenIdSessionExpiry();
   const sessionOptions = {
     secret: process.env.OPENID_SESSION_SECRET,
     resave: false,
@@ -108,12 +111,16 @@ const configureSocialLogins = async (app, appConfig) => {
     passport.use(appleLogin(stateOptions));
     passport.use('appleAdmin', appleAdminLogin());
   }
+  const chatgptLogin = isChatGPTLoginIssuer(process.env.OPENID_ISSUER);
+  const openidClientId = process.env.OPENID_CLIENT_ID?.trim();
   if (
-    process.env.OPENID_CLIENT_ID &&
+    openidClientId &&
     (isEnabled(process.env.OPENID_USE_PKCE) || process.env.OPENID_CLIENT_SECRET?.trim()) &&
     process.env.OPENID_ISSUER &&
-    process.env.OPENID_SCOPE &&
-    process.env.OPENID_SESSION_SECRET
+    (chatgptLogin || process.env.OPENID_SCOPE) &&
+    process.env.OPENID_SESSION_SECRET &&
+    (!chatgptLogin ||
+      (openidClientId !== 'dynamic_agent_client' && !isEnabled(process.env.OPENID_REUSE_TOKENS)))
   ) {
     await configureOpenId(app, appConfig);
   }

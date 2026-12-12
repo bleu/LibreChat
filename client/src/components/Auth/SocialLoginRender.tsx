@@ -2,7 +2,6 @@ import { TStartupConfig } from 'librechat-data-provider';
 import {
   GoogleIcon,
   FacebookIcon,
-  OpenIDIcon,
   GithubIcon,
   DiscordIcon,
   AppleIcon,
@@ -10,6 +9,7 @@ import {
 } from '@librechat/client';
 
 import PasskeySignIn from './PasskeySignIn';
+import OpenIDSignIn from './OpenIDSignIn';
 import SocialButton from './SocialButton';
 import { useLocalize } from '~/hooks';
 
@@ -83,23 +83,7 @@ function SocialLoginRender({
         id="apple"
       />
     ),
-    openid: startupConfig.openidLoginEnabled && (
-      <SocialButton
-        key="openid"
-        enabled={startupConfig.openidLoginEnabled}
-        serverDomain={startupConfig.serverDomain}
-        oauthPath="openid"
-        Icon={() =>
-          startupConfig.openidImageUrl ? (
-            <img src={startupConfig.openidImageUrl} alt="OpenID Logo" className="h-5 w-5" />
-          ) : (
-            <OpenIDIcon />
-          )
-        }
-        label={startupConfig.openidLabel}
-        id="openid"
-      />
-    ),
+    openid: <OpenIDSignIn key="openid" startupConfig={startupConfig} />,
     saml: startupConfig.samlLoginEnabled && (
       <SocialButton
         key="saml"

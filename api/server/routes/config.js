@@ -1,6 +1,7 @@
 const express = require('express');
 const {
   isEnabled,
+  isChatGPTLoginIssuer,
   resolveEmailChangeSettings,
   checkEmailConfig,
   isLangfuseSettingsAvailable,
@@ -75,11 +76,14 @@ function isBirthday() {
  * See client consumers under `client/src/components/Auth/` and `client/src/routes/Layouts/Startup.tsx`.
  */
 function buildPreLoginPayload() {
+  const openidClientId = process.env.OPENID_CLIENT_ID?.trim();
+  const chatgptLogin = isChatGPTLoginIssuer(process.env.OPENID_ISSUER);
   const isOpenIdEnabled =
-    !!process.env.OPENID_CLIENT_ID &&
+    !!openidClientId &&
     (isEnabled(process.env.OPENID_USE_PKCE) || !!process.env.OPENID_CLIENT_SECRET?.trim()) &&
     !!process.env.OPENID_ISSUER &&
-    !!process.env.OPENID_SESSION_SECRET;
+    !!process.env.OPENID_SESSION_SECRET &&
+    (!chatgptLogin || (openidClientId !== 'dynamic_agent_client' && !openidReuseTokens));
 
   const isSamlEnabled =
     !!process.env.SAML_ENTRY_POINT &&
@@ -103,6 +107,7 @@ function buildPreLoginPayload() {
       !!process.env.APPLE_PRIVATE_KEY_PATH,
     passkeyLoginEnabled: isPasskeyEnabled(),
     openidLoginEnabled: isOpenIdEnabled,
+    ...(isOpenIdEnabled && chatgptLogin ? { openidProvider: 'chatgpt' } : {}),
     openidLabel: process.env.OPENID_BUTTON_LABEL || 'Continue with OpenID',
     openidImageUrl: process.env.OPENID_IMAGE_URL,
     openidAutoRedirect: isEnabled(process.env.OPENID_AUTO_REDIRECT),

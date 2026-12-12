@@ -10,6 +10,9 @@ const {
   createPreAuthTenantGuard,
   requirePreAuthTenantContext,
   createOpenIDCallbackAuthenticator,
+  createChatGPTSignInStore,
+  isChatGPTLoginIssuer,
+  redirectToAuthFailure,
   createSetBalanceConfig,
 } = require('@librechat/api');
 const {
@@ -53,6 +56,9 @@ const authenticateOpenIDCallback = createOpenIDCallbackAuthenticator({
   logger,
   ...authFailureRedirectOptions,
 });
+const chatgptSignIns = isChatGPTLoginIssuer(process.env.OPENID_ISSUER)
+  ? createChatGPTSignInStore()
+  : null;
 
 router.get('/error', createOAuthErrorHandler({ logger, ...authFailureRedirectOptions }));
 
@@ -111,16 +117,26 @@ router.get(
 /**
  * OpenID Routes
  */
-router.get('/openid', requirePreAuthTenantContext, (req, res, next) => {
+router.get('/openid', requirePreAuthTenantContext, async (req, res, next) => {
+  const state = randomState();
+  if (chatgptSignIns && !(await chatgptSignIns.remember(req.sessionID, state))) {
+    return redirectToAuthFailure(res, authFailureRedirectOptions);
+  }
   return passport.authenticate('openid', {
     session: false,
-    state: randomState(),
+    state,
   })(req, res, next);
 });
 
 router.get(
   '/openid/callback',
   requireCallbackTenant,
+  async (req, res, next) => {
+    if (chatgptSignIns && !(await chatgptSignIns.consume(req.sessionID, req.query.state))) {
+      return redirectToAuthFailure(res, authFailureRedirectOptions);
+    }
+    return next();
+  },
   authenticateOpenIDCallback,
   setBalanceConfig,
   checkDomainAllowed,

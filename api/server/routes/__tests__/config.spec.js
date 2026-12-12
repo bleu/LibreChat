@@ -126,6 +126,33 @@ afterEach(() => {
 
 describe('GET /api/config', () => {
   describe('unauthenticated (no req.user)', () => {
+    it('identifies the configured ChatGPT website sign-in without exposing its credentials', async () => {
+      mockGetAppConfig.mockResolvedValue(baseAppConfig);
+      process.env.ALLOW_SOCIAL_LOGIN = 'true';
+      process.env.OPENID_ISSUER = 'https://auth.openai.com/.well-known/openid-configuration';
+      process.env.OPENID_CLIENT_ID = 'oaiapp_fixture';
+      process.env.OPENID_CLIENT_SECRET = 'fixture-secret';
+      process.env.OPENID_SESSION_SECRET = 'fixture-session';
+
+      const { body } = await request(createApp(null)).get('/api/config').expect(200);
+      expect(body.openidLoginEnabled).toBe(true);
+      expect(body.openidProvider).toBe('chatgpt');
+      expect(JSON.stringify(body)).not.toMatch(/oaiapp_fixture|fixture-secret|fixture-session/);
+    });
+
+    it('does not offer the local dynamic client as an OpenID login provider', async () => {
+      mockGetAppConfig.mockResolvedValue(baseAppConfig);
+      process.env.ALLOW_SOCIAL_LOGIN = 'true';
+      process.env.OPENID_ISSUER = 'https://auth.openai.com';
+      process.env.OPENID_CLIENT_ID = 'dynamic_agent_client';
+      process.env.OPENID_CLIENT_SECRET = 'fixture-secret';
+      process.env.OPENID_SESSION_SECRET = 'fixture-session';
+
+      const { body } = await request(createApp(null)).get('/api/config').expect(200);
+      expect(body.openidLoginEnabled).toBe(false);
+      expect(body.openidProvider).toBeUndefined();
+    });
+
     it('should resolve the __base__ overrides without runtime augmentation when no tenant context', async () => {
       mockGetAppConfig.mockResolvedValue(baseAppConfig);
       mockGetTenantId.mockReturnValue(undefined);

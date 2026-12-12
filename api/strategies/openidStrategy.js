@@ -8,6 +8,7 @@ const { Strategy: OpenIDStrategy } = require('openid-client/passport');
 const { CacheKeys, ErrorTypes, SystemRoles } = require('librechat-data-provider');
 const {
   isEnabled,
+  isChatGPTLoginIssuer,
   logHeaders,
   logOpenIdRequestBody,
   findOpenIDUser,
@@ -150,12 +151,13 @@ class CustomOpenIDStrategy extends OpenIDStrategy {
     }
 
     /** Generate nonce for federated providers that require it */
-    const shouldGenerateNonce = isEnabled(process.env.OPENID_GENERATE_NONCE);
+    const shouldGenerateNonce =
+      isChatGPTLoginIssuer(process.env.OPENID_ISSUER) ||
+      isEnabled(process.env.OPENID_GENERATE_NONCE);
     if (shouldGenerateNonce && !params.has('nonce') && this._sessionKey) {
       const crypto = require('crypto');
       const nonce = crypto.randomBytes(16).toString('hex');
       params.set('nonce', nonce);
-      logger.debug('[openidStrategy] Generated nonce for federated provider:', nonce);
     }
 
     return params;
@@ -661,16 +663,27 @@ function applyOpenIdClaimsRole(user, username, { role, adminRoleGranted, demoted
  */
 async function processOpenIDAuth(tokenset, existingUsersOnly = false) {
   const claims = tokenset.claims ? tokenset.claims() : tokenset;
+  const chatgptLogin = isChatGPTLoginIssuer(process.env.OPENID_ISSUER);
+  if (
+    chatgptLogin &&
+    (typeof claims.email !== 'string' ||
+      !claims.email.trim() ||
+      claims.email_verified !== true ||
+      typeof claims.sub !== 'string' ||
+      !claims.sub.trim())
+  ) {
+    throw new Error(ErrorTypes.AUTH_FAILED);
+  }
   const userinfo = {
     ...claims,
   };
 
-  if (tokenset.access_token) {
+  if (!chatgptLogin && tokenset.access_token) {
     const providerUserinfo = await getUserInfo(openidConfig, tokenset.access_token, claims.sub);
     Object.assign(userinfo, providerUserinfo);
   }
 
-  const email = getOpenIdEmail(userinfo);
+  const email = chatgptLogin ? claims.email : getOpenIdEmail(userinfo);
   const openidIssuer = getOpenIdIssuer(claims, openidConfig);
 
   const baseConfig = await resolvePreAuthAppConfig(getAppConfig);
@@ -681,12 +694,15 @@ async function processOpenIDAuth(tokenset, existingUsersOnly = false) {
     throw new Error('Email domain not allowed');
   }
 
+  const openidId = chatgptLogin
+    ? `${encodeURIComponent(process.env.OPENID_CLIENT_ID)}:${claims.sub}`
+    : claims.sub || userinfo.sub;
   const lookup = {
     findUser,
-    email: email,
-    openidId: claims.sub || userinfo.sub,
+    email: chatgptLogin ? undefined : email,
+    openidId,
     openidIssuer,
-    idOnTheSource: claims.oid || userinfo.oid,
+    idOnTheSource: chatgptLogin ? undefined : claims.oid || userinfo.oid,
     strategyName: 'openidStrategy',
   };
   const result = await findOpenIDUser(lookup);
@@ -706,7 +722,9 @@ async function processOpenIDAuth(tokenset, existingUsersOnly = false) {
     throw new Error('Email domain not allowed');
   }
 
-  const fullName = getFullName(userinfo);
+  const fullName =
+    (chatgptLogin && typeof claims.name === 'string' && claims.name.trim()) ||
+    getFullName(userinfo);
 
   const requiredRole = process.env.OPENID_REQUIRED_ROLE;
   let resolvedOverageGroups = null;
@@ -774,18 +792,21 @@ async function processOpenIDAuth(tokenset, existingUsersOnly = false) {
     );
   }
 
-  if (existingUsersOnly && !user) {
+  if (!user && existingUsersOnly) {
     throw new Error('User does not exist');
+  }
+  if (!user && chatgptLogin && !isEnabled(process.env.ALLOW_SOCIAL_REGISTRATION)) {
+    throw new Error(ErrorTypes.AUTH_FAILED);
   }
 
   const profile = {
-    openidId: userinfo.sub,
+    openidId: chatgptLogin ? openidId : userinfo.sub,
     openidIssuer,
     username,
     name: fullName,
     email,
-    emailVerified: userinfo.email_verified || false,
-    idOnTheSource: userinfo.oid,
+    emailVerified: chatgptLogin || userinfo.email_verified || false,
+    idOnTheSource: chatgptLogin ? undefined : userinfo.oid,
   };
 
   const claimsContext = { username, tokenset, claims, userinfo, resolvedOverageGroups };
@@ -953,12 +974,22 @@ const setupOpenIdAdmin = (openidConfig) => {
  */
 async function setupOpenId() {
   try {
-    const usePKCE = isEnabled(process.env.OPENID_USE_PKCE);
+    const chatgptLogin = isChatGPTLoginIssuer(process.env.OPENID_ISSUER);
+    const clientId = process.env.OPENID_CLIENT_ID;
+    if (
+      chatgptLogin &&
+      (clientId?.trim() === 'dynamic_agent_client' || isEnabled(process.env.OPENID_REUSE_TOKENS))
+    ) {
+      throw new Error(
+        'ChatGPT website sign-in requires a registered client and a LibreChat session',
+      );
+    }
+    const usePKCE = chatgptLogin || isEnabled(process.env.OPENID_USE_PKCE);
     const shouldGenerateNonce = isEnabled(process.env.OPENID_GENERATE_NONCE);
 
     /** @type {ClientMetadata} */
     const clientMetadata = {
-      client_id: process.env.OPENID_CLIENT_ID,
+      client_id: clientId,
       response_types: ['code'],
       grant_types: ['authorization_code'],
     };
@@ -967,7 +998,9 @@ async function setupOpenId() {
 
     if (clientSecret) {
       clientMetadata.client_secret = clientSecret;
-      if (shouldGenerateNonce) {
+      if (chatgptLogin) {
+        clientMetadata.token_endpoint_auth_method = 'client_secret_basic';
+      } else if (shouldGenerateNonce) {
         clientMetadata.token_endpoint_auth_method = 'client_secret_post';
       }
     } else if (usePKCE) {
@@ -977,11 +1010,12 @@ async function setupOpenId() {
     /** @type {Configuration} */
     openidConfig = await client.discovery(
       new URL(process.env.OPENID_ISSUER),
-      process.env.OPENID_CLIENT_ID,
+      clientId,
       clientMetadata,
-      undefined,
+      chatgptLogin && clientSecret ? client.ClientSecretBasic(clientSecret) : undefined,
       {
         [client.customFetch]: customFetch,
+        ...(chatgptLogin ? { execute: [client.enableNonRepudiationChecks] } : {}),
       },
     );
 
@@ -989,13 +1023,13 @@ async function setupOpenId() {
       usePKCE,
       hasClientSecret: !!clientSecret,
       tokenEndpointAuthMethod: clientMetadata.token_endpoint_auth_method ?? '(library default)',
-      generateNonce: shouldGenerateNonce,
+      generateNonce: chatgptLogin || shouldGenerateNonce,
     });
 
     const openidLogin = new CustomOpenIDStrategy(
       {
         config: openidConfig,
-        scope: process.env.OPENID_SCOPE,
+        scope: chatgptLogin ? 'openid profile email' : process.env.OPENID_SCOPE,
         callbackURL: process.env.DOMAIN_SERVER + process.env.OPENID_CALLBACK_URL,
         clockTolerance: process.env.OPENID_CLOCK_TOLERANCE || 300,
         usePKCE,
@@ -1003,7 +1037,9 @@ async function setupOpenId() {
       createOpenIDCallback(),
     );
     passport.use('openid', openidLogin);
-    setupOpenIdAdmin(openidConfig);
+    if (!chatgptLogin) {
+      setupOpenIdAdmin(openidConfig);
+    }
     return openidConfig;
   } catch (err) {
     logger.error('[openidStrategy]', err);
