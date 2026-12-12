@@ -2573,6 +2573,7 @@ export const paramDefinitionSchema = z.object({
 
 export const endpointSchema = baseEndpointSchema.merge(
   z.object({
+    chatgptPlan: z.boolean().optional(),
     name: z.string().refine((value) => !eModelEndpointSchema.safeParse(value).success, {
       message: `Value cannot be one of the default endpoint (EModelEndpoint) values: ${Object.values(
         EModelEndpoint,

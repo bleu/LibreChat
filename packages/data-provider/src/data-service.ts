@@ -64,6 +64,33 @@ import request from './request';
 import * as s from './schemas';
 import * as r from './roles';
 
+export interface ChatGPTPlanStatus {
+  connection: { id: string; email: string; needsReconnect: boolean } | null;
+}
+
+export interface ChatGPTPlanPairing {
+  ticket: string;
+  nonce: string;
+  clientId?: string;
+  hostId?: string;
+}
+
+export function getChatGPTPlan(): Promise<ChatGPTPlanStatus> {
+  return request.get(endpoints.chatGPTPlan());
+}
+
+export function startChatGPTPlan(mode: 'new' | 'reconnect'): Promise<ChatGPTPlanPairing> {
+  return request.post(endpoints.chatGPTPlan() + '/start', { mode });
+}
+
+export function cancelChatGPTPlan(ticket: string): Promise<void> {
+  return request.post(endpoints.chatGPTPlan() + '/cancel', { ticket });
+}
+
+export function disconnectChatGPTPlan(): Promise<{ revoked: boolean }> {
+  return request.delete(endpoints.chatGPTPlan());
+}
+
 export function listAgentChannels(agentId: string): Promise<AgentChannel[]> {
   return request.get(endpoints.agentChannels(agentId));
 }

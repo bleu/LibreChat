@@ -22,7 +22,7 @@ const CREDENTIAL_HEADER = /authorization|cookie|apikey|token|signature/i;
 const BODY_SPAN_ATTRIBUTE = /^http\.(?:request|response)\.body$/i;
 const CREDENTIAL_ROUTES = [
   /\/oauth\/(?:google|facebook|openid|github|discord|apple|saml)(?:\/callback)?\/?$/i,
-  /\/api\/(?:auth|keys|api-keys)(?:\/|$)/i,
+  /\/api\/(?:auth|keys|api-keys|chatgpt-plan)(?:\/|$)/i,
   /\/api\/user\/(?:verify|email)(?:\/|$)/i,
   /\/api\/user\/(?:plugins|delete)\/?$/i,
   /\/api\/admin\/(?:login|oauth|config)(?:\/|$)/i,
@@ -47,14 +47,18 @@ export function isCredentialRequest(attributes: SpanAttributes): boolean {
   const requestUrl = attributes['http.url'];
   if (typeof requestUrl !== 'string') return false;
   try {
-    let pathname = new URL(requestUrl, 'https://librechat.invalid').pathname;
+    const url = new URL(requestUrl, 'https://librechat.invalid');
+    let pathname = url.pathname;
     try {
       pathname = decodeURIComponent(pathname);
     } catch {
       // A malformed parameter must not hide an otherwise recognizable credential route.
     }
     // A deployment can mount LibreChat below a base path before these route segments.
-    return CREDENTIAL_ROUTES.some((route) => route.test(pathname));
+    return (
+      (url.origin === 'http://127.0.0.1:37425' && pathname === '/start') ||
+      CREDENTIAL_ROUTES.some((route) => route.test(pathname))
+    );
   } catch {
     return false;
   }

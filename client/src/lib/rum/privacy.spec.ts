@@ -302,6 +302,8 @@ it.each([
   '/api/admin/code-environments/worker-123/pairings',
   '/api/code-environments/pairings',
   '/api/code-environments/setup/complete',
+  '/api/chatgpt-plan/start',
+  '/librechat/api/chatgpt-plan/complete',
   '/api/channels/workspaces/apps',
   '/api/channels/workspaces/connect',
   '/api/channels/workspaces/oauth/callback',
@@ -416,4 +418,18 @@ it('uses relative request URLs and ignores page, referrer, missing and invalid U
     }),
   ).toBe(false);
   expect(isCredentialRequest({})).toBe(false);
+});
+
+it('redacts the ChatGPT connector payload while preserving unrelated start requests', () => {
+  const attributes = {
+    'http.request.body': JSON.stringify({ ticket: secret }),
+    'http.response.body': JSON.stringify({ launch: secret }),
+  };
+  const connector = sanitizeSpanAttributes({
+    ...attributes,
+    'http.url': 'http://127.0.0.1:37425/start',
+  });
+  expect(JSON.stringify(connector)).not.toContain(secret);
+  const other = sanitizeSpanAttributes({ ...attributes, 'http.url': 'https://example.test/start' });
+  expect(other).toMatchObject(attributes);
 });

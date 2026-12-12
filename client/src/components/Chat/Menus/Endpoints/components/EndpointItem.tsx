@@ -23,14 +23,18 @@ interface EndpointItemProps {
 const SettingsButton = ({
   endpoint,
   className,
+  configureChatGPT,
   handleOpenKeyDialog,
 }: {
   endpoint: Endpoint;
   className?: string;
+  configureChatGPT?: boolean;
   handleOpenKeyDialog: (endpoint: EModelEndpoint, e: React.MouseEvent) => void;
 }) => {
   const localize = useLocalize();
-  const text = localize('com_endpoint_config_key');
+  const text = localize(
+    configureChatGPT ? 'com_endpoint_chatgpt_configure' : 'com_endpoint_config_key',
+  );
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!endpoint.value) {
@@ -274,6 +278,7 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
     endpointSearchValues,
     setEndpointSearchValue,
     endpointRequiresUserKey,
+    endpointsConfig,
   } = useModelSelectorContext();
   const { endpoint: selectedEndpoint, modelSpec: selectedSpec } = selectedValues;
 
@@ -282,6 +287,12 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
     () => endpointRequiresUserKey(endpoint.value),
     [endpointRequiresUserKey, endpoint.value],
   );
+
+  const configureChatGPT =
+    endpointsConfig?.[endpoint.value]?.chatgptPlan === true ||
+    (endpoint.value === EModelEndpoint.openAI &&
+      Object.values(endpointsConfig ?? {}).some((entry) => entry?.chatgptPlan));
+  const hasSettings = isUserProvided || configureChatGPT;
 
   const isAssistantsNotLoaded =
     isAssistantsEndpoint(endpoint.value) && endpoint.models === undefined;
@@ -321,8 +332,12 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
           <div className="group flex w-full min-w-0 items-center justify-between gap-1.5 py-1 text-sm">
             {renderIconLabel()}
             <div className="flex shrink-0 items-center gap-1">
-              {isUserProvided && (
-                <SettingsButton endpoint={endpoint} handleOpenKeyDialog={handleOpenKeyDialog} />
+              {hasSettings && (
+                <SettingsButton
+                  endpoint={endpoint}
+                  configureChatGPT={configureChatGPT}
+                  handleOpenKeyDialog={handleOpenKeyDialog}
+                />
               )}
               {isEndpointSelected && (
                 <>
@@ -348,8 +363,12 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
       >
         {renderIconLabel()}
         <div className="flex shrink-0 items-center gap-2">
-          {endpointRequiresUserKey(endpoint.value) && (
-            <SettingsButton endpoint={endpoint} handleOpenKeyDialog={handleOpenKeyDialog} />
+          {hasSettings && (
+            <SettingsButton
+              endpoint={endpoint}
+              configureChatGPT={configureChatGPT}
+              handleOpenKeyDialog={handleOpenKeyDialog}
+            />
           )}
           {isAssistantsNotLoaded && (
             <TooltipAnchor

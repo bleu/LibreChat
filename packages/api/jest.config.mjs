@@ -14,6 +14,7 @@ const esModules = [
   'domutils',
   'entities',
   'htmlparser2',
+  'jose',
   'sanitize-html',
   'uuid',
 ].join('|');
@@ -45,6 +46,7 @@ export default {
   },
   transformIgnorePatterns: [`/node_modules/(?!(${esModules})/).*/`],
   moduleNameMapper: {
+    '^~/endpoints/chatgpt/oauth\\.mjs$': '<rootDir>/src/endpoints/chatgpt/oauth.mts',
     '^@src/(.*)$': '<rootDir>/src/$1',
     '^~/api/(.*)$': '<rootDir>/../../api/$1',
     '~/(.*)': '<rootDir>/src/$1',

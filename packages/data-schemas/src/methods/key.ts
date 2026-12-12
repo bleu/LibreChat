@@ -20,8 +20,14 @@ export function createKeyMethods(mongoose: typeof import('mongoose')): {
     value: string;
     expiresAt?: Date | null;
     writeFormat?: TCredentialsConfig['writeFormat'];
+    updateOnly?: boolean;
   }) => Promise<unknown>;
-  deleteUserKey: (params: { userId: string; name?: string; all?: boolean }) => Promise<unknown>;
+  deleteUserKey: (params: {
+    userId: string;
+    name?: string;
+    all?: boolean;
+    excludeName?: string;
+  }) => Promise<unknown>;
   getUserKeyValues: (params: { userId: string; name: string }) => Promise<Record<string, string>>;
   getUserKeyExpiry: (params: {
     userId: string;
@@ -127,8 +133,16 @@ export function createKeyMethods(mongoose: typeof import('mongoose')): {
     value: string;
     expiresAt?: Date | null;
     writeFormat?: TCredentialsConfig['writeFormat'];
+    updateOnly?: boolean;
   }): Promise<unknown> {
-    const { userId, name, value, expiresAt = null, writeFormat = 'v3' } = params;
+    const {
+      userId,
+      name,
+      value,
+      expiresAt = null,
+      writeFormat = 'v3',
+      updateOnly = false,
+    } = params;
     const Key = mongoose.models.Key;
     const encryptedValue = writeFormat === 'legacy' ? await encrypt(value) : encryptV3(value);
     const updateObject: { userId: string; name: string; value: string; expiresAt?: Date } = {
@@ -145,7 +159,7 @@ export function createKeyMethods(mongoose: typeof import('mongoose')): {
       updateQuery.$unset = { expiresAt: '' };
     }
     return await Key.findOneAndUpdate({ userId, name }, updateQuery, {
-      upsert: true,
+      upsert: !updateOnly,
       new: true,
     }).lean();
   }
@@ -165,11 +179,15 @@ export function createKeyMethods(mongoose: typeof import('mongoose')): {
     userId: string;
     name?: string;
     all?: boolean;
+    excludeName?: string;
   }): Promise<unknown> {
-    const { userId, name, all = false } = params;
+    const { userId, name, all = false, excludeName } = params;
     const Key = mongoose.models.Key;
     if (all) {
-      return await Key.deleteMany({ userId });
+      return await Key.deleteMany({
+        userId,
+        ...(excludeName ? { name: { $ne: excludeName } } : {}),
+      });
     }
     return await Key.findOneAndDelete({ userId, name }).lean();
   }

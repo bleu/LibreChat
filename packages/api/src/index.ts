@@ -1,3 +1,5 @@
+export { createChatGPTPlanRouter } from './endpoints/chatgpt/router';
+export { chatGPTPlanKey, listChatGPTModels } from './endpoints/chatgpt/connection';
 export * from './app';
 export * from './acl/accessControlService';
 export * from './acl/insightsPermissions';

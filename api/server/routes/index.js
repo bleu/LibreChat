@@ -41,6 +41,7 @@ const share = require('./share');
 const tags = require('./tags');
 const auth = require('./auth');
 const keys = require('./keys');
+const chatGPTPlan = require('./chatgpt-plan');
 const user = require('./user');
 const mcp = require('./mcp');
 const rum = require('./rum');
@@ -64,6 +65,7 @@ module.exports = {
   adminUsers,
   adminAuditLog,
   keys,
+  chatGPTPlan,
   apiKeys,
   user,
   tags,

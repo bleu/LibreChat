@@ -83,11 +83,17 @@ interface ResolvedEndpoint {
 export interface LoadConfigModelsDeps {
   getAppConfig: (params: GetAppConfigOptions) => Promise<AppConfig>;
   getUserKeyValues: GetUserKeyValuesFunction;
+  listChatGPTModels?: (userId: string) => Promise<string[]>;
   fetchModels?: (params: FetchModelsParams) => Promise<string[]>;
 }
 
 export function createLoadConfigModels(deps: LoadConfigModelsDeps) {
-  const { getAppConfig, getUserKeyValues, fetchModels = defaultFetchModels } = deps;
+  const {
+    getAppConfig,
+    getUserKeyValues,
+    listChatGPTModels,
+    fetchModels = defaultFetchModels,
+  } = deps;
 
   return async function loadConfigModels(
     req: ServerRequest,
@@ -158,6 +164,14 @@ export function createLoadConfigModels(deps: LoadConfigModelsDeps) {
       const name = normalizeEndpointName(configName);
       endpointsMap[name] = endpoint;
       modelsConfig[name] = [];
+      if (endpoint.chatgptPlan) {
+        if (req.user?.id && listChatGPTModels) {
+          const key = 'chatgpt-plan:' + req.user.id;
+          fetchPromisesMap[key] ??= listChatGPTModels(req.user.id).catch(() => []);
+          (uniqueKeyToEndpointsMap[key] ??= []).push(name);
+        }
+        continue;
+      }
 
       const resolvedApiKey = resolveConfigSecret(apiKey) ?? '';
       const resolvedBaseURL = extractEnvVariable(baseURL);
@@ -318,6 +332,10 @@ export function createLoadConfigModels(deps: LoadConfigModelsDeps) {
 
       for (const name of associatedNames) {
         const endpoint = endpointsMap[name];
+        if (endpoint.chatgptPlan) {
+          modelsConfig[name] = modelData ?? [];
+          continue;
+        }
         const defaults = (endpoint.models?.default ?? []).map((m) =>
           typeof m === 'string' ? m : m.name,
         );

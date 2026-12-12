@@ -78,3 +78,19 @@ describe('user key indexes', () => {
     expect(JSON.stringify(plan)).toContain('"IXSCAN"');
   });
 });
+
+it('keeps the plan credential when clearing provider keys and does not recreate a deleted connection', async () => {
+  const name = 'librechat:chatgpt-plan';
+  await methods.updateUserKey({ userId, name, value: 'synthetic-connection' });
+  await methods.updateUserKey({ userId, name: 'openAI', value: 'synthetic-provider-key' });
+
+  await methods.deleteUserKey({ userId, all: true, excludeName: name });
+  await expect(methods.getUserKey({ userId, name })).resolves.toBe('synthetic-connection');
+  expect(await stored('openAI')).toBeNull();
+
+  await methods.deleteUserKey({ userId, name });
+  await expect(
+    methods.updateUserKey({ userId, name, value: 'late-refresh', updateOnly: true }),
+  ).resolves.toBeNull();
+  expect(await stored(name)).toBeNull();
+});
