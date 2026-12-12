@@ -37,10 +37,13 @@ type Registration = {
 
 type State = {
   hostId: string;
+  pendingClientId?: string;
   registration?: Registration;
 };
 
-class PlanError extends Error {}
+class PlanError extends Error {
+  requestId?: string;
+}
 
 export function createChatGPTPlan(
   directory: string,
@@ -107,7 +110,16 @@ export function createChatGPTPlan(
     const body = await response.json();
     if (!response.ok) {
       const code = body?.error;
-      throw new PlanError(terminalRefreshErrors.has(code) ? code : 'token_exchange_failed');
+      const error = new PlanError(
+        terminalRefreshErrors.has(code) || code === 'invalid_client'
+          ? code
+          : 'token_exchange_failed',
+      );
+      const requestId = response.headers.get('x-request-id');
+      if (requestId && /^[\w-]{1,128}$/.test(requestId)) {
+        error.requestId = requestId;
+      }
+      throw error;
     }
     if (
       (requirePlan || body.scope !== undefined) &&
@@ -183,14 +195,15 @@ export function createChatGPTPlan(
 
   return {
     async begin(redirect: string) {
-      const { hostId, registration } = await locked(async (state) => state);
+      const { hostId, registration, pendingClientId } = await locked(async (state) => state);
+      const savedClientId = registration?.clientId ?? pendingClientId;
       const state = randomBytes(32).toString('base64url');
       const nonce = randomBytes(32).toString('base64url');
       const verifier = randomBytes(32).toString('base64url');
       const url = new URL(issuer + '/api/accounts/authorize');
       url.search = new URLSearchParams({
-        client_id: registration?.clientId ?? dynamicClient,
-        ...(registration ? {} : { agent_name_hint: 'LibreChat (Bleu fork)' }),
+        client_id: savedClientId ?? dynamicClient,
+        ...(savedClientId ? {} : { agent_name_hint: 'LibreChat (Bleu fork)' }),
         ext_agent_host_id: hostId,
         response_type: 'code',
         redirect_uri: redirect,
@@ -221,7 +234,7 @@ export function createChatGPTPlan(
           }
           const code = callback.searchParams.get('code');
           const issuedId = callback.searchParams.get('client_id');
-          const clientId = registration?.clientId ?? issuedId;
+          const clientId = savedClientId ?? issuedId;
           if (!code) {
             throw new PlanError('missing_authorization_code');
           }
@@ -231,6 +244,15 @@ export function createChatGPTPlan(
           if (issuedId && clientId !== issuedId) {
             throw new PlanError('chatgpt_client_mismatch');
           }
+          await locked(async (current) => {
+            const existingClient = current.registration?.clientId ?? current.pendingClientId;
+            if (existingClient && existingClient !== clientId) {
+              throw new PlanError('chatgpt_client_mismatch');
+            }
+            if (!existingClient) {
+              await store({ ...current, pendingClientId: clientId });
+            }
+          });
           const result = await exchange(
             {
               grant_type: 'authorization_code',
@@ -257,7 +279,7 @@ export function createChatGPTPlan(
               throw new PlanError('chatgpt_account_mismatch');
             }
             await store({
-              ...current,
+              hostId: current.hostId,
               registration: { clientId, subject, email, tokens: result.tokens },
             });
           });
@@ -269,6 +291,9 @@ export function createChatGPTPlan(
       return locked(async (state) => {
         const registration = state.registration;
         if (!registration?.tokens) {
+          if (state.pendingClientId && !registration) {
+            await store({ hostId: state.hostId });
+          }
           return true;
         }
         const response = await request(issuer + '/api/accounts/oauth/revoke', {

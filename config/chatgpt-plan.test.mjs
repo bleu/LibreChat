@@ -181,3 +181,36 @@ test('serializes rotation for concurrent requests and stops using the plan after
   const reauthorization = await plan.begin('http://127.0.0.1:37418/auth/callback');
   assert.equal(reauthorization.url.searchParams.get('client_id'), 'oaiapp_fixture');
 });
+
+test('reuses the issued client after invalid_grant and requests a fresh authorization code', async (t) => {
+  const directory = await mkdtemp(join(await realpath(tmpdir()), 'librechat-plan-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const ownerId = '0123456789abcdef01234567';
+  const redirect = 'http://127.0.0.1:37418/auth/callback';
+  const issuedClient = 'oaiapp_fixture';
+  const plan = createChatGPTPlan(directory, ownerId, {
+    fetch: async (_url, { body }) => {
+      assert.equal(body.get('client_id'), issuedClient);
+      assert.equal(body.get('code'), 'expired-fixture-code');
+      return Response.json({ error: 'invalid_grant' }, { status: 400 });
+    },
+  });
+  const initial = await plan.begin(redirect);
+  const callback = new URL(redirect);
+  callback.search = new URLSearchParams({
+    state: initial.url.searchParams.get('state'),
+    code: 'expired-fixture-code',
+    client_id: issuedClient,
+  });
+  await assert.rejects(initial.complete(callback), /invalid_grant/);
+  await assert.rejects(initial.complete(callback), /invalid_callback/);
+
+  const restarted = createChatGPTPlan(directory, ownerId);
+  const retry = await restarted.begin(redirect);
+  assert.equal(retry.url.searchParams.get('client_id'), issuedClient);
+  assert.equal(retry.url.searchParams.has('agent_name_hint'), false);
+  for (const field of ['state', 'nonce', 'code_challenge']) {
+    assert.notEqual(retry.url.searchParams.get(field), initial.url.searchParams.get(field));
+  }
+  await assert.rejects(restarted.models(), /connect_chatgpt_plan/);
+});

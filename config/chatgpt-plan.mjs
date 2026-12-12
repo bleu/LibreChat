@@ -45,6 +45,15 @@ async function main() {
   const callback = origin + '/auth/callback';
   const attempts = new Map();
   let connected = false;
+
+  async function begin(canRetry) {
+    const attempt = await plan.begin(callback);
+    const state = attempt.url.searchParams.get('state');
+    attempts.set(state, { attempt, canRetry });
+    setTimeout(() => attempts.delete(state), 10 * 60_000).unref();
+    return attempt.url.href;
+  }
+
   const server = createServer(async (req, res) => {
     res.setHeader('cache-control', 'no-store');
     res.setHeader('referrer-policy', 'no-referrer');
@@ -73,31 +82,34 @@ async function main() {
     }
     if (req.method === 'POST' && url.pathname === '/connect' && req.headers.origin === origin) {
       try {
-        const attempt = await plan.begin(callback);
-        const state = attempt.url.searchParams.get('state');
-        attempts.set(state, attempt);
-        setTimeout(() => attempts.delete(state), 10 * 60_000).unref();
-        res.writeHead(303, { location: attempt.url.href }).end();
+        res.writeHead(303, { location: await begin(true) }).end();
       } catch {
         res.writeHead(303, { location: '/failed' }).end();
       }
       return;
     }
     if (req.method === 'GET' && url.pathname === '/auth/callback') {
+      const state = url.searchParams.get('state');
+      const pending = attempts.get(state);
+      attempts.delete(state);
       try {
-        const state = url.searchParams.get('state');
-        const attempt = attempts.get(state);
-        if (!attempt) {
+        if (!pending) {
           throw new Error('invalid_callback');
         }
-        attempts.delete(state);
-        await attempt.complete(url);
+        await pending.attempt.complete(url);
         connected = true;
         console.log('ChatGPT plan permission granted and identity verified.');
         res.writeHead(303, { location: '/connected' }).end();
       } catch (error) {
         const code = signInErrors.has(error.message) ? error.message : 'authorization_failed';
-        console.error('ChatGPT sign-in status:', code);
+        console.error('ChatGPT sign-in status:', code, error.requestId ?? '');
+        if (code === 'invalid_grant' && pending?.canRetry) {
+          const next = await begin(false).catch(() => null);
+          if (next) {
+            res.writeHead(303, { location: next }).end();
+            return;
+          }
+        }
         res.writeHead(303, { location: '/failed?status=' + code }).end();
       }
       return;
