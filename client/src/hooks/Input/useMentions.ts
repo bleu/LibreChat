@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import {
   Permissions,
-  alternateName,
   PermissionBits,
   EModelEndpoint,
   PermissionTypes,
@@ -20,8 +19,8 @@ import {
   useGetStartupConfig,
 } from '~/data-provider';
 import useAssistantListMap from '~/hooks/Assistants/useAssistantListMap';
+import { getEndpointLabel, mapEndpoints, getPresetTitle } from '~/utils';
 import { useCatalogReady } from '~/hooks/useCatalogWarmup';
-import { mapEndpoints, getPresetTitle } from '~/utils';
 import { EndpointIcon } from '~/components/Endpoints';
 import useHasAccess from '~/hooks/Roles/useHasAccess';
 import { filterMentionEndpoints } from './mentions';
@@ -196,7 +195,7 @@ export default function useMentions({
       })),
       ...(interfaceConfig.modelSelect === true ? validEndpoints : []).map((endpoint) => ({
         value: endpoint,
-        label: alternateName[endpoint as string] ?? endpoint ?? '',
+        label: getEndpointLabel(endpoint, endpointsConfig),
         type: 'endpoint' as const,
         icon: EndpointIcon({
           conversation: { endpoint },

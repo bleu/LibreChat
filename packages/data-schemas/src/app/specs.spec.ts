@@ -10,6 +10,21 @@ describe('processModelSpecs', () => {
     expect(processModelSpecs(undefined, undefined, undefined)).toBeUndefined();
   });
 
+  it('keeps the picker allowlist when no model specs are configured', () => {
+    const result = processModelSpecs(
+      undefined,
+      { enforce: true, prioritize: false, list: [], addedEndpoints: ['Gateway'] },
+      { modelSelect: true },
+    );
+
+    expect(result).toEqual({
+      enforce: false,
+      prioritize: false,
+      list: [],
+      addedEndpoints: ['Gateway'],
+    });
+  });
+
   it('keeps specs targeting system endpoints', () => {
     const result = processModelSpecs(
       undefined,

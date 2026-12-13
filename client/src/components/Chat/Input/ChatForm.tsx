@@ -830,7 +830,12 @@ const ChatForm = memo(function ChatForm({
           }}
         />
       )}
-      {target.failed && (
+      {target.needsChatGPTConnection && (
+        <p role="status" className="text-text-secondary px-5 pb-2 text-sm">
+          {localize('com_ui_chat_target_connect_chatgpt')}
+        </p>
+      )}
+      {target.failed && !target.needsChatGPTConnection && (
         <p role="alert" className="text-text-secondary px-5 pb-2 text-sm">
           {localize('com_ui_chat_target_failed')}{' '}
           <button type="button" className="underline" onClick={target.retry}>

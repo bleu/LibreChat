@@ -15,17 +15,12 @@ import { useLocalize } from '~/hooks';
 interface ChatGPTPlanDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onOpenApiKey?: () => void;
 }
 
 const planKey = [QueryKeys.chatGPTPlan];
 const connector = 'http://127.0.0.1:37425';
 
-export default function ChatGPTPlanDialog({
-  open,
-  onOpenChange,
-  onOpenApiKey,
-}: ChatGPTPlanDialogProps) {
+export default function ChatGPTPlanDialog({ open, onOpenChange }: ChatGPTPlanDialogProps) {
   const localize = useLocalize();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<{ previous?: string; deadline: number; ticket: string }>();
@@ -157,7 +152,9 @@ export default function ChatGPTPlanDialog({
       <OGDialogContent className="w-11/12 max-w-md">
         <OGDialogHeader>
           <OGDialogTitle>{localize('com_endpoint_chatgpt_title')}</OGDialogTitle>
-          <OGDialogDescription>{localize('com_endpoint_chatgpt_description')}</OGDialogDescription>
+          <OGDialogDescription className="break-words">
+            {connection?.email ?? localize('com_endpoint_chatgpt_description')}
+          </OGDialogDescription>
         </OGDialogHeader>
         {status.isLoading && <p role="status">{localize('com_ui_loading')}</p>}
         {status.isError && (
@@ -169,8 +166,7 @@ export default function ChatGPTPlanDialog({
           </div>
         )}
         {connection && (
-          <div className="grid gap-2">
-            <p className="text-text-primary text-sm break-all">{connection.email}</p>
+          <div className="grid gap-1.5">
             <p className="text-text-secondary text-sm">
               {localize(
                 connection.needsReconnect
@@ -199,14 +195,9 @@ export default function ChatGPTPlanDialog({
           </p>
         )}
         <OGDialogFooter className="flex-wrap gap-2">
-          {onOpenApiKey && (
-            <Button variant="outline" onClick={onOpenApiKey}>
-              {localize('com_endpoint_config_key')}
-            </Button>
-          )}
           {connection && !pending && (
             <Button
-              variant="outline"
+              variant="ghost"
               disabled={disconnect.isLoading || start.isLoading}
               onClick={() => void disconnectPlan()}
             >
@@ -230,7 +221,7 @@ export default function ChatGPTPlanDialog({
                   </Button>
                 )}
                 <Button
-                  variant="submit"
+                  variant={connection && !connection.needsReconnect ? 'outline' : 'submit'}
                   disabled={start.isLoading || disconnect.isLoading}
                   onClick={() => void connect(connection ? 'reconnect' : 'new')}
                 >

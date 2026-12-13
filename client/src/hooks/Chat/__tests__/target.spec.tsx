@@ -130,6 +130,17 @@ it('only discovers the selected endpoint when a model is genuinely missing', asy
   expect(result.current.target.ready).toBe(true);
 });
 
+it('offers ChatGPT connection guidance when the selected plan has no models', async () => {
+  const endpoint = 'ChatGPT Plan' as EModelEndpoint;
+  jest.spyOn(dataService, 'getModels').mockResolvedValue({ [endpoint]: [] });
+  const { result } = setup(conversation({ endpoint }), {
+    [endpoint]: { order: 0, chatgptPlan: true },
+  });
+
+  await waitFor(() => expect(result.current.target.needsChatGPTConnection).toBe(true));
+  expect(result.current.target.ready).toBe(false);
+});
+
 it('does not let a delayed model response overwrite a newer selection', async () => {
   const response = deferred<TModelsConfig>();
   jest.spyOn(dataService, 'getModels').mockReturnValue(response.promise);

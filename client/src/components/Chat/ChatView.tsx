@@ -139,6 +139,7 @@ function ChatViewPane({
       ready: target.ready && (addedChatHelpers.conversation == null || addedTarget.ready),
       pending: target.pending || (addedChatHelpers.conversation != null && addedTarget.pending),
       failed: target.failed || (addedChatHelpers.conversation != null && addedTarget.failed),
+      needsChatGPTConnection: target.needsChatGPTConnection || addedTarget.needsChatGPTConnection,
       retry: () => {
         target.retry();
         if (addedChatHelpers.conversation) addedTarget.retry();

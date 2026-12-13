@@ -88,11 +88,6 @@ function ModelSelectorContent() {
             </div>
           )}
           <span className="truncate text-start">{selectedDisplayValue}</span>
-          {endpointsConfig?.[selectedValues.endpoint ?? '']?.chatgptPlan && (
-            <span className="text-text-secondary shrink-0 text-xs">
-              {localize('com_endpoint_chatgpt_title')}
-            </span>
-          )}
         </button>
       }
     />

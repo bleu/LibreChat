@@ -4,6 +4,12 @@ interface:
   modelSelect: true
   mcpServers:
     use: true
+modelSpecs:
+  prioritize: false
+  addedEndpoints:
+    - 'ChatGPT Plan'
+    - 'OpenRouter'
+    - 'Qwen local'
 endpoints:
   custom:
     - name: 'ChatGPT Plan'
@@ -16,6 +22,29 @@ endpoints:
       titleConvo: false
       addParams:
         useResponsesApi: true
+    - name: 'OpenRouter'
+      apiKey: '${OPENROUTER_KEY}'
+      baseURL: 'https://openrouter.ai/api/v1'
+      models:
+        default: ['openrouter/free']
+        fetch: true
+      titleConvo: false
+      dropParams: ['stop']
+    - name: 'Qwen local'
+      apiKey: '${BIFROST_QWEN_API_KEY}'
+      baseURL: 'https://bifrost-share.taila6916.ts.net/openai/v1'
+      iconURL: '/assets/qwen.svg'
+      models:
+        default: ['ninfer/qwen4-35b-a3b']
+        fetch: false
+      titleConvo: false
+      addParams:
+        reasoning_effort: 'low'
+      tokenConfig:
+        ninfer/qwen4-35b-a3b:
+          context: 262144
+          prompt: 0
+          completion: 0
 mcpServers:
   plan-check:
     type: stdio

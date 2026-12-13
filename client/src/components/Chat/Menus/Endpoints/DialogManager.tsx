@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { EModelEndpoint, getEndpointField } from 'librechat-data-provider';
-import type { TEndpointsConfig } from 'librechat-data-provider';
+import { getEndpointField } from 'librechat-data-provider';
+import type { EModelEndpoint, TEndpointsConfig } from 'librechat-data-provider';
 import { SetKeyDialog } from '~/components/Input/SetKeyDialog';
 
 import ChatGPTPlanDialog from './ChatGPTPlanDialog';
@@ -18,28 +17,8 @@ const DialogManager = ({
   onOpenChange,
   endpointsConfig,
 }: DialogManagerProps) => {
-  const [showApiKey, setShowApiKey] = useState(false);
-  const openPlan =
-    endpointsConfig[keyDialogEndpoint ?? '']?.chatgptPlan ||
-    (keyDialogEndpoint === EModelEndpoint.openAI &&
-      Object.values(endpointsConfig).some((entry) => entry?.chatgptPlan));
-  const setOpen = (open: boolean) => {
-    if (!open) setShowApiKey(false);
-    onOpenChange(open);
-  };
-  if (openPlan && !showApiKey && keyDialogOpen) {
-    return (
-      <ChatGPTPlanDialog
-        open
-        onOpenChange={setOpen}
-        onOpenApiKey={
-          keyDialogEndpoint === EModelEndpoint.openAI &&
-          endpointsConfig[EModelEndpoint.openAI]?.userProvide
-            ? () => setShowApiKey(true)
-            : undefined
-        }
-      />
-    );
+  if (keyDialogOpen && endpointsConfig[keyDialogEndpoint ?? '']?.chatgptPlan) {
+    return <ChatGPTPlanDialog open onOpenChange={onOpenChange} />;
   }
   return (
     <>
@@ -48,7 +27,7 @@ const DialogManager = ({
           open={keyDialogOpen}
           endpoint={keyDialogEndpoint}
           endpointType={getEndpointField(endpointsConfig, keyDialogEndpoint, 'type')}
-          onOpenChange={setOpen}
+          onOpenChange={onOpenChange}
           userProvideURL={getEndpointField(endpointsConfig, keyDialogEndpoint, 'userProvideURL')}
           userProvideAccessKeyId={getEndpointField(
             endpointsConfig,

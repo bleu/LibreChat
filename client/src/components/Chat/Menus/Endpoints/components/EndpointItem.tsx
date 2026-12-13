@@ -70,20 +70,23 @@ const SettingsButton = ({
         'focus-visible:ring-text-primary focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-hidden',
         className,
       )}
-      aria-label={`${text} ${endpoint.label}`}
+      aria-label={configureChatGPT ? text : `${text} ${endpoint.label}`}
+      title={configureChatGPT ? text : undefined}
     >
       <SettingsIcon className="size-4 shrink-0" aria-hidden="true" />
-      <span
-        aria-hidden="true"
-        className={cn(
-          'grid overflow-hidden transition-all duration-150 ease-out',
-          'grid-cols-[0fr] opacity-0',
-          'group-hover/button:grid-cols-[1fr] group-hover/button:opacity-100',
-          'group-focus-visible/button:grid-cols-[1fr] group-focus-visible/button:opacity-100',
-        )}
-      >
-        <span className="min-w-0 truncate pe-0.5">{text}</span>
-      </span>
+      {!configureChatGPT && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'grid overflow-hidden transition-all duration-150 ease-out',
+            'grid-cols-[0fr] opacity-0',
+            'group-hover/button:grid-cols-[1fr] group-hover/button:opacity-100',
+            'group-focus-visible/button:grid-cols-[1fr] group-focus-visible/button:opacity-100',
+          )}
+        >
+          <span className="min-w-0 truncate pe-0.5">{text}</span>
+        </span>
+      )}
     </button>
   );
 };
@@ -288,10 +291,7 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
     [endpointRequiresUserKey, endpoint.value],
   );
 
-  const configureChatGPT =
-    endpointsConfig?.[endpoint.value]?.chatgptPlan === true ||
-    (endpoint.value === EModelEndpoint.openAI &&
-      Object.values(endpointsConfig ?? {}).some((entry) => entry?.chatgptPlan));
+  const configureChatGPT = endpointsConfig?.[endpoint.value]?.chatgptPlan === true;
   const hasSettings = isUserProvided || configureChatGPT;
 
   const isAssistantsNotLoaded =
