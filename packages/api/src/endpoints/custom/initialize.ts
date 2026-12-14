@@ -14,9 +14,9 @@ import type {
   AnthropicModelOptions,
   ProviderInitializeParams,
 } from '~/types';
+import { getChatGPTAccess, resolveChatGPTPlanAccess } from '~/endpoints/chatgpt/connection';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
 import { createChatGPTPlanFetch } from '~/endpoints/chatgpt/responses';
-import { getChatGPTAccess } from '~/endpoints/chatgpt/connection';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { chatGPTResource } from '~/endpoints/chatgpt/oauth.mjs';
 import { extractDefaultParams } from '~/endpoints/openai/llm';
@@ -382,8 +382,9 @@ export async function initializeCustom(
     };
     options = getOpenAIConfig(apiKey, finalClientOptions, endpoint);
     if (configuredEndpoint.chatgptPlan) {
+      const access = resolveChatGPTPlanAccess(appConfig, user);
       if (
-        !userId ||
+        !access ||
         !db.updateUserKey ||
         !options.configOptions ||
         !('useResponsesApi' in options.llmConfig) ||
@@ -393,7 +394,9 @@ export async function initializeCustom(
       }
       const credentials = { getUserKey: db.getUserKey, updateUserKey: db.updateUserKey };
       options.configOptions.fetch = createChatGPTPlanFetch(
-        async () => (await getChatGPTAccess(credentials, userId)).accessToken,
+        async () =>
+          (await getChatGPTAccess(credentials, access.userId, undefined, access.tenantId))
+            .accessToken,
       );
     }
     if (options != null) {

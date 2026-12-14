@@ -45,6 +45,7 @@ export default function ChatGPTPlanDialog({ open, onOpenChange }: ChatGPTPlanDia
     mutationFn: dataService.disconnectChatGPTPlan,
   });
   const connection = status.data?.connection;
+  const shared = status.data?.shared === true;
   const connectedId = connection?.id;
   const observed = useRef<string | null>();
 
@@ -153,7 +154,13 @@ export default function ChatGPTPlanDialog({ open, onOpenChange }: ChatGPTPlanDia
         <OGDialogHeader>
           <OGDialogTitle>{localize('com_endpoint_chatgpt_title')}</OGDialogTitle>
           <OGDialogDescription className="break-words">
-            {connection?.email ?? localize('com_endpoint_chatgpt_description')}
+            {shared
+              ? localize(
+                  !connection || connection.needsReconnect
+                    ? 'com_endpoint_chatgpt_shared_pending'
+                    : 'com_endpoint_chatgpt_shared_connected',
+                )
+              : (connection?.email ?? localize('com_endpoint_chatgpt_description'))}
           </OGDialogDescription>
         </OGDialogHeader>
         {status.isLoading && <p role="status">{localize('com_ui_loading')}</p>}
@@ -165,7 +172,7 @@ export default function ChatGPTPlanDialog({ open, onOpenChange }: ChatGPTPlanDia
             </Button>
           </div>
         )}
-        {connection && (
+        {connection && !shared && (
           <div className="grid gap-1.5">
             <p className="text-text-secondary text-sm">
               {localize(
@@ -194,45 +201,53 @@ export default function ChatGPTPlanDialog({ open, onOpenChange }: ChatGPTPlanDia
             {localize(problemText[problem])}
           </p>
         )}
-        <OGDialogFooter className="flex-wrap gap-2">
-          {connection && !pending && (
-            <Button
-              variant="ghost"
-              disabled={disconnect.isLoading || start.isLoading}
-              onClick={() => void disconnectPlan()}
-            >
-              {localize('com_endpoint_chatgpt_disconnect')}
-            </Button>
-          )}
-          {pending ? (
-            <Button variant="outline" disabled={cancel.isLoading} onClick={() => void cancelPlan()}>
-              {localize('com_ui_cancel')}
-            </Button>
-          ) : (
-            status.isSuccess && (
-              <>
-                {connection && !connection.needsReconnect && (
-                  <Button
-                    variant="outline"
-                    disabled={start.isLoading || disconnect.isLoading}
-                    onClick={() => void connect('new')}
-                  >
-                    {localize('com_endpoint_chatgpt_switch')}
-                  </Button>
-                )}
-                <Button
-                  variant={connection && !connection.needsReconnect ? 'outline' : 'submit'}
-                  disabled={start.isLoading || disconnect.isLoading}
-                  onClick={() => void connect(connection ? 'reconnect' : 'new')}
-                >
-                  {localize(
-                    connection ? 'com_endpoint_chatgpt_reconnect' : 'com_endpoint_chatgpt_continue',
+        {!shared && (
+          <OGDialogFooter className="flex-wrap gap-2">
+            {connection && !pending && (
+              <Button
+                variant="ghost"
+                disabled={disconnect.isLoading || start.isLoading}
+                onClick={() => void disconnectPlan()}
+              >
+                {localize('com_endpoint_chatgpt_disconnect')}
+              </Button>
+            )}
+            {pending ? (
+              <Button
+                variant="outline"
+                disabled={cancel.isLoading}
+                onClick={() => void cancelPlan()}
+              >
+                {localize('com_ui_cancel')}
+              </Button>
+            ) : (
+              status.isSuccess && (
+                <>
+                  {connection && !connection.needsReconnect && (
+                    <Button
+                      variant="outline"
+                      disabled={start.isLoading || disconnect.isLoading}
+                      onClick={() => void connect('new')}
+                    >
+                      {localize('com_endpoint_chatgpt_switch')}
+                    </Button>
                   )}
-                </Button>
-              </>
-            )
-          )}
-        </OGDialogFooter>
+                  <Button
+                    variant={connection && !connection.needsReconnect ? 'outline' : 'submit'}
+                    disabled={start.isLoading || disconnect.isLoading}
+                    onClick={() => void connect(connection ? 'reconnect' : 'new')}
+                  >
+                    {localize(
+                      connection
+                        ? 'com_endpoint_chatgpt_reconnect'
+                        : 'com_endpoint_chatgpt_continue',
+                    )}
+                  </Button>
+                </>
+              )
+            )}
+          </OGDialogFooter>
+        )}
       </OGDialogContent>
     </OGDialog>
   );

@@ -6,6 +6,11 @@ import logger from '~/config/winston';
 
 const V3_PREFIX = 'v3:';
 
+function keyTenantFilter(tenantId?: string | null) {
+  if (tenantId === undefined) return {};
+  return { tenantId: tenantId || { $in: [null, ''] } };
+}
+
 /** Values written by earlier releases are bare hex (fixed IV); `v3:` values carry a random IV. */
 function decryptStoredKey(value: string): Promise<string> | string {
   return value.startsWith(V3_PREFIX) ? decryptV3(value) : decrypt(value);
@@ -13,7 +18,11 @@ function decryptStoredKey(value: string): Promise<string> | string {
 
 /** Factory function that takes mongoose instance and returns the key methods */
 export function createKeyMethods(mongoose: typeof import('mongoose')): {
-  getUserKey: (params: { userId: string; name: string }) => Promise<string>;
+  getUserKey: (params: {
+    userId: string;
+    name: string;
+    tenantId?: string | null;
+  }) => Promise<string>;
   updateUserKey: (params: {
     userId: string;
     name: string;
@@ -21,6 +30,7 @@ export function createKeyMethods(mongoose: typeof import('mongoose')): {
     expiresAt?: Date | null;
     writeFormat?: TCredentialsConfig['writeFormat'];
     updateOnly?: boolean;
+    tenantId?: string | null;
   }) => Promise<unknown>;
   deleteUserKey: (params: {
     userId: string;
@@ -45,10 +55,14 @@ export function createKeyMethods(mongoose: typeof import('mongoose')): {
    *              If found, it decrypts the value of the key and returns it. If no key is found, it throws
    *              an error indicating that there is no user key available.
    */
-  async function getUserKey(params: { userId: string; name: string }): Promise<string> {
-    const { userId, name } = params;
+  async function getUserKey(params: {
+    userId: string;
+    name: string;
+    tenantId?: string | null;
+  }): Promise<string> {
+    const { userId, name, tenantId } = params;
     const Key = mongoose.models.Key;
-    const keyValue = (await Key.findOne({ userId, name }).lean()) as {
+    const keyValue = (await Key.findOne({ userId, name, ...keyTenantFilter(tenantId) }).lean()) as {
       value: string;
     } | null;
     if (!keyValue) {
@@ -134,6 +148,7 @@ export function createKeyMethods(mongoose: typeof import('mongoose')): {
     expiresAt?: Date | null;
     writeFormat?: TCredentialsConfig['writeFormat'];
     updateOnly?: boolean;
+    tenantId?: string | null;
   }): Promise<unknown> {
     const {
       userId,
@@ -142,6 +157,7 @@ export function createKeyMethods(mongoose: typeof import('mongoose')): {
       expiresAt = null,
       writeFormat = 'v3',
       updateOnly = false,
+      tenantId,
     } = params;
     const Key = mongoose.models.Key;
     const encryptedValue = writeFormat === 'legacy' ? await encrypt(value) : encryptV3(value);
@@ -158,7 +174,7 @@ export function createKeyMethods(mongoose: typeof import('mongoose')): {
     } else {
       updateQuery.$unset = { expiresAt: '' };
     }
-    return await Key.findOneAndUpdate({ userId, name }, updateQuery, {
+    return await Key.findOneAndUpdate({ userId, name, ...keyTenantFilter(tenantId) }, updateQuery, {
       upsert: !updateOnly,
       new: true,
     }).lean();

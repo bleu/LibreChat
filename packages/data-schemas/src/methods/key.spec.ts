@@ -94,3 +94,27 @@ it('keeps the plan credential when clearing provider keys and does not recreate 
   ).resolves.toBeNull();
   expect(await stored(name)).toBeNull();
 });
+
+it('limits shared credential reads and refreshes to the requested tenant partition', async () => {
+  const name = 'librechat:chatgpt-plan';
+  await mongoose.models.Key.create({
+    userId,
+    name,
+    tenantId: 'tenant-a',
+    value: await crypto.encrypt('tenant-secret'),
+  });
+  await expect(methods.getUserKey({ userId, name, tenantId: null })).rejects.toThrow();
+  await expect(methods.getUserKey({ userId, name, tenantId: 'tenant-b' })).rejects.toThrow();
+  await expect(
+    methods.updateUserKey({
+      userId,
+      name,
+      tenantId: 'tenant-b',
+      value: 'replaced',
+      updateOnly: true,
+    }),
+  ).resolves.toBeNull();
+  await expect(methods.getUserKey({ userId, name, tenantId: 'tenant-a' })).resolves.toBe(
+    'tenant-secret',
+  );
+});

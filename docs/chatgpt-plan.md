@@ -20,6 +20,20 @@ If the browser asks to allow access to the local network, allow it for this Libr
 
 The connector binds only to `127.0.0.1:37425`. Give it the exact LibreChat base URL used in the browser, including any deployment subpath. It keeps a host identifier locally. Authorization uses a one-time ticket issued to the authenticated LibreChat user. The connector sends the grant only to its configured server. The OAuth callback stays on the computer running the browser.
 
+## Reuse the connection across the owner's profiles
+
+For a privately administered instance where the same person uses multiple LibreChat profiles, add this top-level setting to the server's `librechat.yaml`:
+
+```yaml
+chatgptPlanSharing:
+  domain: example.com
+  ownerUserId: '64b7b398aabcd00011223344'
+```
+
+Use the exact email domain and the LibreChat user ID of the profile that will authorize the connection. Keep email and social self-registration disabled (`ALLOW_REGISTRATION=false` and `ALLOW_SOCIAL_REGISTRATION=false`). Provision the owner's profiles with verified email addresses.
+
+Open the gear next to **OpenAI** while signed in as the owner and connect ChatGPT once. Other verified profiles in that same domain and tenant use the owner's saved connection automatically. Connect, reconnect, switch accounts and disconnect from the owner's profile. Profiles outside the configured domain still use their own settings. Removing this setting restores personal connections.
+
 ## Server-managed providers
 
 The example config also lists **OpenRouter** and **Qwen local**. Set `OPENROUTER_KEY` and `BIFROST_QWEN_API_KEY` in the LibreChat server environment and restart the backend. In a local install, use the ignored `.env` file. In a deployed install, inject the credentials through the server's secret configuration.

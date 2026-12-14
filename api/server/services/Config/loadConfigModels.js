@@ -5,7 +5,7 @@ const db = require('~/models');
 const loadConfigModels = createLoadConfigModels({
   getAppConfig,
   getUserKeyValues: db.getUserKeyValues,
-  listChatGPTModels: (userId) => listChatGPTModels(db, userId),
+  listChatGPTModels: (userId, tenantId) => listChatGPTModels(db, userId, tenantId),
   fetchModels,
 });
 

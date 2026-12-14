@@ -13,9 +13,20 @@ const grant = {
   refreshToken: 'fixture-refresh',
 };
 
-function fixture() {
+function fixture(sharing?: { domain: string; ownerUserId: string }) {
   const values = new Map<string, string>();
-  const user = (owner: string) => ({ id: owner, tenantId: 'tenant-' + owner });
+  const emailByProfile: Record<string, string> = {
+    profile: 'alias@GEOLOGIABLUMENAU.COM.BR',
+    unverified: 'alias@geologiablumenau.com.br',
+    subdomain: 'alias@other.geologiablumenau.com.br',
+    otherTenant: 'alias@geologiablumenau.com.br',
+  };
+  const user = (id: string) => ({
+    id,
+    email: emailByProfile[id] ?? id + '@another.test',
+    emailVerified: id !== 'unverified',
+    tenantId: sharing && id !== 'otherTenant' ? 'corbellini' : 'tenant-' + id,
+  });
   const authenticate: RequestHandler = (req, res, next) => {
     const who = req.get('x-test-user');
     if (!who) return void res.sendStatus(401);
@@ -23,7 +34,12 @@ function fixture() {
     return next();
   };
   const config: RequestHandler = (req, _res, next) => {
-    Object.assign(req, { config: { endpoints: { custom: [{ chatgptPlan: true }] } } });
+    Object.assign(req, {
+      config: {
+        endpoints: { custom: [{ chatgptPlan: true }] },
+        config: { chatgptPlanSharing: sharing },
+      },
+    });
     const principal = (req as ServerRequest).user!;
     tenantStorage.run({ tenantId: principal.tenantId, userId: principal.id }, next);
   };
@@ -121,4 +137,42 @@ it('cancels only the owner’s outstanding attempt and rejects later credential 
     .send(grant)
     .expect(409);
   expect(db.updateUserKey).not.toHaveBeenCalled();
+});
+
+it('reuses the owner’s connection only for verified profiles of the exact domain and tenant', async () => {
+  const { app, db, revoke } = fixture({
+    domain: 'geologiablumenau.com.br',
+    ownerUserId: 'owner',
+  });
+  const started = await request(app)
+    .post('/start')
+    .set('x-test-user', 'owner')
+    .send({ mode: 'new' })
+    .expect(200);
+  await request(app)
+    .post('/complete')
+    .set('Authorization', 'Bearer ' + started.body.ticket)
+    .send(grant)
+    .expect(204);
+
+  const profile = await request(app).get('/').set('x-test-user', 'profile').expect(200);
+  expect(profile.body).toEqual({
+    shared: true,
+    connection: { id: expect.any(String), needsReconnect: false },
+  });
+  expect(db.getUserKey).toHaveBeenCalledWith(
+    expect.objectContaining({ userId: 'owner', tenantId: 'corbellini' }),
+  );
+  await request(app).post('/start').set('x-test-user', 'profile').send({ mode: 'new' }).expect(403);
+  await request(app).delete('/').set('x-test-user', 'profile').expect(403);
+  expect(revoke).not.toHaveBeenCalled();
+
+  for (const profile of ['outside', 'subdomain', 'unverified', 'otherTenant']) {
+    const status = await request(app).get('/').set('x-test-user', profile).expect(200);
+    expect(status.body.connection).toBeNull();
+  }
+
+  await request(app).delete('/').set('x-test-user', 'owner').expect(200);
+  const afterRevoke = await request(app).get('/').set('x-test-user', 'profile').expect(200);
+  expect(afterRevoke.body).toEqual({ shared: true, connection: null });
 });

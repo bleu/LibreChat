@@ -10,6 +10,7 @@ import {
   chatGPTPlanKey,
   getChatGPTCredential,
   lockChatGPTConnection,
+  resolveChatGPTPlanAccess,
   saveChatGPTCredential,
 } from './connection';
 import {
@@ -135,17 +136,26 @@ export function createChatGPTPlanRouter({
   });
 
   router.get('/', async (req, res) => {
-    const credential = await getChatGPTCredential(db, currentUser(req).id);
+    const access = resolveChatGPTPlanAccess((req as ServerRequest).config, currentUser(req));
+    if (!access) return void res.sendStatus(403);
+    const credential = await getChatGPTCredential(db, access.userId, access.tenantId);
     res.json({
+      ...(access.shared && { shared: true }),
       connection: credential && {
         id: credential.connectionId,
-        email: credential.email,
+        ...(!access.shared && { email: credential.email }),
         needsReconnect: !credential.accessToken,
       },
     });
   });
 
-  router.post('/start', requireSameOrigin, async (req, res) => {
+  const requirePlanOwner: RequestHandler = (req, res, next) => {
+    const access = resolveChatGPTPlanAccess((req as ServerRequest).config, currentUser(req));
+    if (!access || access.shared) return void res.status(403).json({ code: 'connection_managed' });
+    return next();
+  };
+
+  router.post('/start', requireSameOrigin, requirePlanOwner, async (req, res) => {
     const mode = req.body?.mode;
     if (mode !== 'new' && mode !== 'reconnect')
       return void res.status(400).json({ code: 'invalid_pairing' });
@@ -177,7 +187,7 @@ export function createChatGPTPlanRouter({
     else res.status(409).json({ code: 'connection_required' });
   });
 
-  router.post('/cancel', requireSameOrigin, async (req, res) => {
+  router.post('/cancel', requireSameOrigin, requirePlanOwner, async (req, res) => {
     const ticket: unknown = req.body?.ticket;
     if (typeof ticket !== 'string' || !pairingId.test(ticket)) {
       return void res.status(400).json({ code: 'invalid_pairing' });
@@ -199,7 +209,7 @@ export function createChatGPTPlanRouter({
     res.sendStatus(204);
   });
 
-  router.delete('/', requireSameOrigin, async (req, res) => {
+  router.delete('/', requireSameOrigin, requirePlanOwner, async (req, res) => {
     const userId = currentUser(req).id;
     const revoked = await lockChatGPTConnection(userId, async () => {
       const owner = ownerKey(userId, currentUser(req).tenantId ?? undefined);

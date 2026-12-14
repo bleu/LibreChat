@@ -72,3 +72,17 @@ it('shows the active account and offers a separate authorization for switching a
     screen.getByRole('button', { name: 'com_endpoint_chatgpt_disconnect' }),
   ).toBeInTheDocument();
 });
+
+it('shows shared connection status without exposing owner identity or management actions', async () => {
+  jest.mocked(dataService.getChatGPTPlan).mockResolvedValue({
+    shared: true,
+    connection: { id: 'active', needsReconnect: false },
+  });
+
+  renderDialog();
+
+  expect(await screen.findByText('com_endpoint_chatgpt_shared_connected')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'com_endpoint_chatgpt_continue' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'com_endpoint_chatgpt_switch' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'com_endpoint_chatgpt_disconnect' })).toBeNull();
+});

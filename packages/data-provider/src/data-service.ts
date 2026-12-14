@@ -65,7 +65,8 @@ import * as s from './schemas';
 import * as r from './roles';
 
 export interface ChatGPTPlanStatus {
-  connection: { id: string; email: string; needsReconnect: boolean } | null;
+  shared?: true;
+  connection: { id: string; email?: string; needsReconnect: boolean } | null;
 }
 
 export interface ChatGPTPlanPairing {

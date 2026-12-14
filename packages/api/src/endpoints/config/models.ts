@@ -13,6 +13,7 @@ import type { ServedCustomEndpoint } from '~/endpoints/custom/config';
 import type { FetchModelsParams } from '~/endpoints/models';
 import type { GetAppConfigOptions } from '~/app/service';
 import { isServedCustomEndpoint, resolveServedCustomEndpoints } from '~/endpoints/custom/config';
+import { resolveChatGPTPlanAccess } from '~/endpoints/chatgpt/connection';
 import { fetchModels as defaultFetchModels } from '~/endpoints/models';
 import { getTokenConfigKey } from '~/endpoints/custom/initialize';
 import { getAppConfigOptionsFromUser } from '~/app/service';
@@ -83,7 +84,7 @@ interface ResolvedEndpoint {
 export interface LoadConfigModelsDeps {
   getAppConfig: (params: GetAppConfigOptions) => Promise<AppConfig>;
   getUserKeyValues: GetUserKeyValuesFunction;
-  listChatGPTModels?: (userId: string) => Promise<string[]>;
+  listChatGPTModels?: (userId: string, tenantId?: string | null) => Promise<string[]>;
   fetchModels?: (params: FetchModelsParams) => Promise<string[]>;
 }
 
@@ -158,6 +159,7 @@ export function createLoadConfigModels(deps: LoadConfigModelsDeps) {
     const resolved: ResolvedEndpoint[] = [];
     const userKeyEndpoints: ResolvedEndpoint[] = [];
 
+    const planAccess = resolveChatGPTPlanAccess(appConfig, req.user);
     for (let i = 0; i < customEndpoints.length; i++) {
       const endpoint = customEndpoints[i];
       const { name: configName, baseURL, apiKey } = endpoint;
@@ -165,9 +167,11 @@ export function createLoadConfigModels(deps: LoadConfigModelsDeps) {
       endpointsMap[name] = endpoint;
       modelsConfig[name] = [];
       if (endpoint.chatgptPlan) {
-        if (req.user?.id && listChatGPTModels) {
-          const key = 'chatgpt-plan:' + req.user.id;
-          fetchPromisesMap[key] ??= listChatGPTModels(req.user.id).catch(() => []);
+        if (planAccess && listChatGPTModels) {
+          const key = 'chatgpt-plan:' + planAccess.userId;
+          fetchPromisesMap[key] ??= listChatGPTModels(planAccess.userId, planAccess.tenantId).catch(
+            () => [],
+          );
           (uniqueKeyToEndpointsMap[key] ??= []).push(name);
         }
         continue;

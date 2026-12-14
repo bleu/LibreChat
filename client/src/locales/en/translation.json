@@ -1,6 +1,6 @@
 {
   "com_ui_agent_actions": "Agent actions",
-  "com_ui_chat_target_connect_chatgpt": "Connect your ChatGPT account in OpenAI settings to load your models.",
+  "com_ui_chat_target_connect_chatgpt": "Open OpenAI settings to check the ChatGPT connection.",
   "com_ui_chat_target_failed": "Unable to load this chat’s model or agent.",
   "com_ui_remove": "Remove",
   "com_ui_slack_workspaces_title": "Slack",
@@ -726,6 +726,8 @@
   "com_endpoint_chatgpt_reconnect": "Reconnect",
   "com_endpoint_chatgpt_reconnect_needed": "Reconnect your ChatGPT account to resume using your plan.",
   "com_endpoint_chatgpt_revoke_error": "Disconnected from LibreChat. Review the connection in ChatGPT usage settings.",
+  "com_endpoint_chatgpt_shared_connected": "This profile uses the ChatGPT account connected by the owner.",
+  "com_endpoint_chatgpt_shared_pending": "The owner needs to connect or reconnect their ChatGPT account.",
   "com_endpoint_chatgpt_switch": "Connect another account",
   "com_endpoint_chatgpt_title": "ChatGPT account",
   "com_endpoint_chatgpt_usage": "Manage ChatGPT usage",
