@@ -14,8 +14,11 @@ import type {
   AnthropicModelOptions,
   ProviderInitializeParams,
 } from '~/types';
+import { getChatGPTAccess, resolveChatGPTPlanAccess } from '~/endpoints/chatgpt/connection';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
+import { createChatGPTPlanFetch } from '~/endpoints/chatgpt/responses';
 import { resolveModelTransportTimeouts } from '~/agents/config';
+import { chatGPTResource } from '~/endpoints/chatgpt/oauth.mjs';
 import { extractDefaultParams } from '~/endpoints/openai/llm';
 import { isUserProvided, checkUserKeyExpiry } from '~/utils';
 import { withSupportedEffort } from '~/endpoints/reasoning';
@@ -217,6 +220,14 @@ export async function initializeCustom(
   };
   const userProvidesKey = isUserProvided(CUSTOM_API_KEY);
   const userProvidesURL = isUserProvided(CUSTOM_BASE_URL);
+  if (
+    configuredEndpoint.chatgptPlan &&
+    (configuredEndpoint.provider === EModelEndpoint.anthropic ||
+      userProvidesKey ||
+      userProvidesURL ||
+      CUSTOM_BASE_URL !== chatGPTResource)
+  )
+    throw new Error('Invalid ChatGPT plan endpoint configuration.');
 
   // Expiry is only checked when present: the Agents API sends an OpenAI-compatible
   // request body that does not include `key` (the expiry timestamp), so expiresAt
@@ -370,6 +381,24 @@ export async function initializeCustom(
       inferenceParameters,
     };
     options = getOpenAIConfig(apiKey, finalClientOptions, endpoint);
+    if (configuredEndpoint.chatgptPlan) {
+      const access = resolveChatGPTPlanAccess(appConfig, user);
+      if (
+        !access ||
+        !db.updateUserKey ||
+        !options.configOptions ||
+        !('useResponsesApi' in options.llmConfig) ||
+        options.llmConfig.useResponsesApi !== true
+      ) {
+        throw new Error('Connect your ChatGPT plan to use this endpoint.');
+      }
+      const credentials = { getUserKey: db.getUserKey, updateUserKey: db.updateUserKey };
+      options.configOptions.fetch = createChatGPTPlanFetch(
+        async () =>
+          (await getChatGPTAccess(credentials, access.userId, undefined, access.tenantId))
+            .accessToken,
+      );
+    }
     if (options != null) {
       options.useLegacyContent = true;
       options.endpointTokenConfig = endpointTokenConfig;

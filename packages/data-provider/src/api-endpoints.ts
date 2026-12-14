@@ -149,6 +149,7 @@ export const sharedFilePreview = (shareId: string, fileId: string) =>
 const keysEndpoint = `${BASE_URL}/api/keys`;
 
 export const keys = () => keysEndpoint;
+export const chatGPTPlan = () => `${BASE_URL}/api/chatgpt-plan`;
 
 export const userKeyQuery = (name: string) => `${keysEndpoint}?name=${name}`;
 

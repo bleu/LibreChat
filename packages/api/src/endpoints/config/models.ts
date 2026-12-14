@@ -13,6 +13,7 @@ import type { ServedCustomEndpoint } from '~/endpoints/custom/config';
 import type { FetchModelsParams } from '~/endpoints/models';
 import type { GetAppConfigOptions } from '~/app/service';
 import { isServedCustomEndpoint, resolveServedCustomEndpoints } from '~/endpoints/custom/config';
+import { resolveChatGPTPlanAccess } from '~/endpoints/chatgpt/connection';
 import { fetchModels as defaultFetchModels } from '~/endpoints/models';
 import { getTokenConfigKey } from '~/endpoints/custom/initialize';
 import { getAppConfigOptionsFromUser } from '~/app/service';
@@ -83,11 +84,17 @@ interface ResolvedEndpoint {
 export interface LoadConfigModelsDeps {
   getAppConfig: (params: GetAppConfigOptions) => Promise<AppConfig>;
   getUserKeyValues: GetUserKeyValuesFunction;
+  listChatGPTModels?: (userId: string, tenantId?: string | null) => Promise<string[]>;
   fetchModels?: (params: FetchModelsParams) => Promise<string[]>;
 }
 
 export function createLoadConfigModels(deps: LoadConfigModelsDeps) {
-  const { getAppConfig, getUserKeyValues, fetchModels = defaultFetchModels } = deps;
+  const {
+    getAppConfig,
+    getUserKeyValues,
+    listChatGPTModels,
+    fetchModels = defaultFetchModels,
+  } = deps;
 
   return async function loadConfigModels(
     req: ServerRequest,
@@ -152,12 +159,23 @@ export function createLoadConfigModels(deps: LoadConfigModelsDeps) {
     const resolved: ResolvedEndpoint[] = [];
     const userKeyEndpoints: ResolvedEndpoint[] = [];
 
+    const planAccess = resolveChatGPTPlanAccess(appConfig, req.user);
     for (let i = 0; i < customEndpoints.length; i++) {
       const endpoint = customEndpoints[i];
       const { name: configName, baseURL, apiKey } = endpoint;
       const name = normalizeEndpointName(configName);
       endpointsMap[name] = endpoint;
       modelsConfig[name] = [];
+      if (endpoint.chatgptPlan) {
+        if (planAccess && listChatGPTModels) {
+          const key = 'chatgpt-plan:' + planAccess.userId;
+          fetchPromisesMap[key] ??= listChatGPTModels(planAccess.userId, planAccess.tenantId).catch(
+            () => [],
+          );
+          (uniqueKeyToEndpointsMap[key] ??= []).push(name);
+        }
+        continue;
+      }
 
       const resolvedApiKey = resolveConfigSecret(apiKey) ?? '';
       const resolvedBaseURL = extractEnvVariable(baseURL);
@@ -318,6 +336,10 @@ export function createLoadConfigModels(deps: LoadConfigModelsDeps) {
 
       for (const name of associatedNames) {
         const endpoint = endpointsMap[name];
+        if (endpoint.chatgptPlan) {
+          modelsConfig[name] = modelData ?? [];
+          continue;
+        }
         const defaults = (endpoint.models?.default ?? []).map((m) =>
           typeof m === 'string' ? m : m.name,
         );

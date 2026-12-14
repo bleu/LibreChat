@@ -3,7 +3,6 @@ import { Feather } from 'lucide-react';
 import { Sparkles, ProviderIcon } from '@librechat/client';
 import {
   Permissions,
-  alternateName,
   EModelEndpoint,
   PermissionTypes,
   getEndpointField,
@@ -21,8 +20,8 @@ import type { ProviderIconResolution } from './useProviderIcon';
 import type { Endpoint } from '~/common';
 import { useModelCatalog, useGetEndpointsQuery, useListAssistantsQuery } from '~/data-provider';
 import { useHasAccess, useShowMarketplace } from '~/hooks';
+import { getEndpointLabel, mapEndpoints } from '~/utils';
 import { resolveProviderIcon } from './useProviderIcon';
-import { mapEndpoints } from '~/utils';
 
 const defaultInterface = getConfigDefaults().interface;
 
@@ -163,7 +162,7 @@ export const useEndpoints = ({
       // Base result object with formatted default icon
       const result: Endpoint = {
         value: ep,
-        label: alternateName[ep] || ep,
+        label: getEndpointLabel(ep, endpointsConfig),
         hasModels,
         isLoading,
         isUnavailable,

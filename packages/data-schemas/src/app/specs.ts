@@ -51,7 +51,9 @@ export function processModelSpecs(
         'modelSpecs.enforce is true but list is empty — enforcement disabled at runtime.',
       );
     }
-    return undefined;
+    return specsConfig.addedEndpoints?.length
+      ? { ...specsConfig, enforce: false, list: [] }
+      : undefined;
   }
 
   for (const spec of list) {

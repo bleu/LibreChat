@@ -157,6 +157,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
   const [endpointSearchValues, setEndpointSearchValues] = useState<Record<string, string>>({});
 
   const keyProps = useKeyDialog();
+  const { handleOpenKeyDialog } = keyProps;
 
   /** Memoized search results */
   const searchResults = useMemo(() => {
@@ -204,6 +205,10 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
   const handleSelectEndpoint = useCallback(
     (endpoint: Endpoint) => {
       if (!endpoint.hasModels) {
+        if (endpointsConfig?.[endpoint.value]?.chatgptPlan) {
+          handleOpenKeyDialog(endpoint.value as t.EModelEndpoint);
+          return;
+        }
         if (endpoint.value) {
           onSelectEndpoint?.(endpoint.value);
         }
@@ -214,7 +219,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
         });
       }
     },
-    [onSelectEndpoint],
+    [endpointsConfig, handleOpenKeyDialog, onSelectEndpoint],
   );
 
   const handleSelectModel = useCallback(

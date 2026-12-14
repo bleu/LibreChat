@@ -1,5 +1,5 @@
 import type { ClientOptions, OpenAIClientOptions } from '@librechat/agents';
-import type { AppConfig, IUser } from '@librechat/data-schemas';
+import type { AppConfig, IUser, KeyMethods } from '@librechat/data-schemas';
 import type { TConfig } from 'librechat-data-provider';
 import type { ReasoningCapabilityDeps } from './reasoning';
 import type { RequestBody, ServerRequest } from './http';
@@ -34,6 +34,7 @@ export type GetUserKeyValuesFunction = (params: {
  * These are passed in at invocation time to allow for dependency injection
  */
 export interface EndpointDbMethods {
+  updateUserKey?: KeyMethods['updateUserKey'];
   /** Get single decrypted key value (used for simple API keys) */
   getUserKey: GetUserKeyFunction;
   /** Get parsed key values object (used for apiKey + baseURL combinations) */

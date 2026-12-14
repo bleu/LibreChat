@@ -137,8 +137,10 @@ export default function useTarget(
   let targetReady = !!conversation?.model && (!isAgent || !!agentId);
   if (isSavedAgent) targetReady = agent.data != null && !agent.isError;
   if (isAssistant) targetReady = assistantDetailsReady && assistant.data != null;
+  const noModels = needsModel && models.isSuccess && !defaultModel;
+  const needsChatGPTConnection = noModels && endpointConfig?.chatgptPlan === true;
   const empty =
-    (needsModel && models.isSuccess && !defaultModel) ||
+    noModels ||
     (needsAgent && agents.isSuccess && !defaultAgent) ||
     (assistantEnabled &&
       needsAssistant &&
@@ -175,10 +177,19 @@ export default function useTarget(
       ready,
       failed,
       pending: !ready && !failed,
+      needsChatGPTConnection,
       retry,
       agent: agent.data,
       assistant: assistantDetailsReady ? assistant.data : undefined,
     }),
-    [ready, failed, retry, agent.data, assistant.data, assistantDetailsReady],
+    [
+      ready,
+      failed,
+      needsChatGPTConnection,
+      retry,
+      agent.data,
+      assistant.data,
+      assistantDetailsReady,
+    ],
   );
 }

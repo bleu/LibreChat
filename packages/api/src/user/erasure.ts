@@ -14,6 +14,7 @@ import {
   cleanupDeletedMCPServerOAuthUsers,
   prepareMCPServerOAuthDeletion,
 } from '../mcp/oauth/cleanup';
+import { lockChatGPTConnection } from '~/endpoints/chatgpt/connection';
 
 type ErasureMethods = Pick<
   AllMethods,
@@ -366,7 +367,7 @@ export async function eraseUserData(
     await deps.deleteRefreshTokenBridges({ userId });
   }
   await deps.deletePasskeysByUser(userId);
-  await deps.deleteUserKey({ userId, all: true });
+  await lockChatGPTConnection(userId, () => deps.deleteUserKey({ userId, all: true }));
   /** Leaf collections nothing later in the erasure reads, so they are removed together. */
   await settleInOrder([
     keepTransactions ? undefined : deps.deleteTransactions({ user: userId }),

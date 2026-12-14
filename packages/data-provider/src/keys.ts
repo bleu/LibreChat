@@ -1,4 +1,5 @@
 export enum QueryKeys {
+  chatGPTPlan = 'chatGPTPlan',
   slackApps = 'slackApps',
   slackWorkspaces = 'slackWorkspaces',
   agentChannelWorkspaceRoutes = 'agentChannelWorkspaceRoutes',
@@ -146,6 +147,9 @@ export const DynamicQueryKeys = {
 } as const;
 
 export enum MutationKeys {
+  chatGPTPlanStart = 'chatGPTPlanStart',
+  chatGPTPlanCancel = 'chatGPTPlanCancel',
+  chatGPTPlanDisconnect = 'chatGPTPlanDisconnect',
   slackApps = 'slackApps',
   slackWorkspaces = 'slackWorkspaces',
   agentChannelWorkspaceRoutes = 'agentChannelWorkspaceRoutes',

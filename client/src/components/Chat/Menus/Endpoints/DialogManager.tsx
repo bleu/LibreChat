@@ -1,12 +1,14 @@
-import React from 'react';
-import { EModelEndpoint, getEndpointField } from 'librechat-data-provider';
+import { getEndpointField } from 'librechat-data-provider';
+import type { EModelEndpoint, TEndpointsConfig } from 'librechat-data-provider';
 import { SetKeyDialog } from '~/components/Input/SetKeyDialog';
+
+import ChatGPTPlanDialog from './ChatGPTPlanDialog';
 
 interface DialogManagerProps {
   keyDialogOpen: boolean;
   keyDialogEndpoint?: EModelEndpoint;
   onOpenChange: (open: boolean) => void;
-  endpointsConfig: Record<string, any>;
+  endpointsConfig: NonNullable<TEndpointsConfig>;
 }
 
 const DialogManager = ({
@@ -15,6 +17,9 @@ const DialogManager = ({
   onOpenChange,
   endpointsConfig,
 }: DialogManagerProps) => {
+  if (keyDialogOpen && endpointsConfig[keyDialogEndpoint ?? '']?.chatgptPlan) {
+    return <ChatGPTPlanDialog open onOpenChange={onOpenChange} />;
+  }
   return (
     <>
       {keyDialogEndpoint && (

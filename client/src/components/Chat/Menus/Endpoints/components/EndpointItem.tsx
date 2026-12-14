@@ -23,14 +23,18 @@ interface EndpointItemProps {
 const SettingsButton = ({
   endpoint,
   className,
+  configureChatGPT,
   handleOpenKeyDialog,
 }: {
   endpoint: Endpoint;
   className?: string;
+  configureChatGPT?: boolean;
   handleOpenKeyDialog: (endpoint: EModelEndpoint, e: React.MouseEvent) => void;
 }) => {
   const localize = useLocalize();
-  const text = localize('com_endpoint_config_key');
+  const text = localize(
+    configureChatGPT ? 'com_endpoint_chatgpt_configure' : 'com_endpoint_config_key',
+  );
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!endpoint.value) {
@@ -66,20 +70,23 @@ const SettingsButton = ({
         'focus-visible:ring-text-primary focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-hidden',
         className,
       )}
-      aria-label={`${text} ${endpoint.label}`}
+      aria-label={configureChatGPT ? text : `${text} ${endpoint.label}`}
+      title={configureChatGPT ? text : undefined}
     >
       <SettingsIcon className="size-4 shrink-0" aria-hidden="true" />
-      <span
-        aria-hidden="true"
-        className={cn(
-          'grid overflow-hidden transition-all duration-150 ease-out',
-          'grid-cols-[0fr] opacity-0',
-          'group-hover/button:grid-cols-[1fr] group-hover/button:opacity-100',
-          'group-focus-visible/button:grid-cols-[1fr] group-focus-visible/button:opacity-100',
-        )}
-      >
-        <span className="min-w-0 truncate pe-0.5">{text}</span>
-      </span>
+      {!configureChatGPT && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'grid overflow-hidden transition-all duration-150 ease-out',
+            'grid-cols-[0fr] opacity-0',
+            'group-hover/button:grid-cols-[1fr] group-hover/button:opacity-100',
+            'group-focus-visible/button:grid-cols-[1fr] group-focus-visible/button:opacity-100',
+          )}
+        >
+          <span className="min-w-0 truncate pe-0.5">{text}</span>
+        </span>
+      )}
     </button>
   );
 };
@@ -274,6 +281,7 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
     endpointSearchValues,
     setEndpointSearchValue,
     endpointRequiresUserKey,
+    endpointsConfig,
   } = useModelSelectorContext();
   const { endpoint: selectedEndpoint, modelSpec: selectedSpec } = selectedValues;
 
@@ -282,6 +290,9 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
     () => endpointRequiresUserKey(endpoint.value),
     [endpointRequiresUserKey, endpoint.value],
   );
+
+  const configureChatGPT = endpointsConfig?.[endpoint.value]?.chatgptPlan === true;
+  const hasSettings = isUserProvided || configureChatGPT;
 
   const isAssistantsNotLoaded =
     isAssistantsEndpoint(endpoint.value) && endpoint.models === undefined;
@@ -321,8 +332,12 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
           <div className="group flex w-full min-w-0 items-center justify-between gap-1.5 py-1 text-sm">
             {renderIconLabel()}
             <div className="flex shrink-0 items-center gap-1">
-              {isUserProvided && (
-                <SettingsButton endpoint={endpoint} handleOpenKeyDialog={handleOpenKeyDialog} />
+              {hasSettings && (
+                <SettingsButton
+                  endpoint={endpoint}
+                  configureChatGPT={configureChatGPT}
+                  handleOpenKeyDialog={handleOpenKeyDialog}
+                />
               )}
               {isEndpointSelected && (
                 <>
@@ -348,8 +363,12 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
       >
         {renderIconLabel()}
         <div className="flex shrink-0 items-center gap-2">
-          {endpointRequiresUserKey(endpoint.value) && (
-            <SettingsButton endpoint={endpoint} handleOpenKeyDialog={handleOpenKeyDialog} />
+          {hasSettings && (
+            <SettingsButton
+              endpoint={endpoint}
+              configureChatGPT={configureChatGPT}
+              handleOpenKeyDialog={handleOpenKeyDialog}
+            />
           )}
           {isAssistantsNotLoaded && (
             <TooltipAnchor

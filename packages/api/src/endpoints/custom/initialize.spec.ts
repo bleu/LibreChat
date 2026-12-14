@@ -876,3 +876,62 @@ describe('initializeCustom: stored reasoning effort', () => {
     );
   });
 });
+
+it('uses the domain owner’s credential for inference from a verified profile', async () => {
+  const params = createParams({ baseURL: 'https://api.openai.com/v1' });
+  Object.assign(params.req.user!, {
+    email: 'profile@geologiablumenau.com.br',
+    emailVerified: true,
+    tenantId: 'corbellini',
+  });
+  Object.assign(params.req.config!, {
+    config: {
+      chatgptPlanSharing: { domain: 'geologiablumenau.com.br', ownerUserId: 'owner-id' },
+    },
+  });
+  Object.assign(params.db, {
+    getUserKey: jest
+      .fn()
+      .mockResolvedValue(
+        JSON.stringify({ accessToken: 'synthetic-owner', expiresAt: Date.now() + 3600_000 }),
+      ),
+    updateUserKey: jest.fn(),
+  });
+  mockGetCustomEndpointConfig.mockReturnValueOnce({
+    apiKey: 'chatgpt-plan-connection',
+    baseURL: 'https://api.openai.com/v1',
+    chatgptPlan: true,
+    models: { fetch: false, default: [] },
+  });
+  mockGetOpenAIConfig.mockReturnValueOnce({
+    llmConfig: { useResponsesApi: true },
+    configOptions: {},
+  });
+  const fetcher = jest
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(
+      new Response('data: {"type":"response.completed","response":{"id":"resp_test"}}\n\n'),
+    );
+
+  try {
+    const result = await initializeCustom(params);
+    const response = await result.configOptions?.fetch?.('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      body: JSON.stringify({ input: [{ role: 'user', content: 'test' }] }),
+    });
+    await expect(response?.json()).resolves.toMatchObject({ id: 'resp_test' });
+    expect(params.db.getUserKey).toHaveBeenCalledWith({
+      name: 'librechat:chatgpt-plan',
+      userId: 'owner-id',
+      tenantId: 'corbellini',
+    });
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://api.openai.com/v1/responses',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer synthetic-owner' }),
+      }),
+    );
+  } finally {
+    fetcher.mockRestore();
+  }
+});

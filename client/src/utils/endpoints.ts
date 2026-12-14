@@ -1,5 +1,6 @@
 import {
   Constants,
+  alternateName,
   EModelEndpoint,
   defaultEndpoints,
   modularEndpoints,
@@ -86,6 +87,12 @@ export const getAvailableEndpoints = (
 
   return availableEndpoints;
 };
+
+export function getEndpointLabel(endpoint: string, endpointsConfig: t.TEndpointsConfig): string {
+  return endpointsConfig?.[endpoint]?.chatgptPlan
+    ? alternateName[EModelEndpoint.openAI]
+    : (alternateName[endpoint as keyof typeof alternateName] ?? endpoint);
+}
 
 export function mapEndpoints(endpointsConfig: t.TEndpointsConfig) {
   const filter = getEndpointsFilter(endpointsConfig);

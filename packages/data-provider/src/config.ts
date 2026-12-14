@@ -2573,6 +2573,7 @@ export const paramDefinitionSchema = z.object({
 
 export const endpointSchema = baseEndpointSchema.merge(
   z.object({
+    chatgptPlan: z.boolean().optional(),
     name: z.string().refine((value) => !eModelEndpointSchema.safeParse(value).success, {
       message: `Value cannot be one of the default endpoint (EModelEndpoint) values: ${Object.values(
         EModelEndpoint,
@@ -5085,6 +5086,21 @@ export const configSchema = z.object({
   modelSpecs: specsConfigSchema.optional(),
   filters: filtersConfigSchema.optional(),
   messageFilter: messageFilterSchema.optional(),
+  chatgptPlanSharing: z
+    .object({
+      domain: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
+      ownerUserId: z
+        .string()
+        .trim()
+        .regex(/^[a-f0-9]{24}$/i)
+        .toLowerCase(),
+    })
+    .strict()
+    .optional(),
   endpoints: z
     .object({
       allowedAddresses: allowedAddressesSchema,
