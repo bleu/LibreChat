@@ -92,7 +92,10 @@ function coversTransferCall(labelPart: StoredContentPart, allParts: PartWithInde
  * block still groups: reasoning stays folded in with its tool calls, and a
  * run groups at >= 2 tool calls or a single call accompanied by reasoning.
  */
-export function groupSequentialToolCalls(parts: PartWithIndex[]): GroupedPart[] {
+export function groupSequentialToolCalls(
+  parts: PartWithIndex[],
+  standalone?: (part: StoredContentPart) => boolean,
+): GroupedPart[] {
   const result: GroupedPart[] = [];
   let currentBlock: PartWithIndex[] = [];
   /** Position in `currentBlock` just past the most recent BLANK label. A
@@ -131,6 +134,11 @@ export function groupSequentialToolCalls(parts: PartWithIndex[]): GroupedPart[] 
   };
 
   for (const item of parts) {
+    if (standalone?.(item.part)) {
+      flushWithoutLabel();
+      result.push({ type: 'single', part: item });
+      continue;
+    }
     const previous = result[result.length - 1];
     if (
       isReasoningPart(item.part) &&

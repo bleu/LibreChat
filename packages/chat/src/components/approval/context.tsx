@@ -159,15 +159,17 @@ const isExpiredError = (error: unknown): boolean => {
 export default function ApprovalProvider({
   children,
   pendingAction,
+  isolated = false,
 }: {
   children: ReactNode;
   pendingAction?: Pick<Agents.PendingAction, 'actionId' | 'payload'> | null;
+  isolated?: boolean;
 }): ReactNode {
   /** Content slices keep their historical local provider so exported/read-only
    *  renderers remain self-contained. Inside a live chat, reuse the provider
    *  spanning messages and composer instead of shadowing its decisions. */
   const parent = useContext(ApprovalContext);
-  if (parent != null) {
+  if (parent != null && !isolated) {
     return <>{children}</>;
   }
   return <ApprovalStateProvider pendingAction={pendingAction}>{children}</ApprovalStateProvider>;
@@ -444,7 +446,10 @@ function submitHost(
 export function useResumeSubmit(host: ApprovalResumeHost | null = null): {
   /** Whether this view has any way to resume the run: a resume transport or a resume host. */
   available: boolean;
-  submitToolApproval: (actionId: string) => void;
+  submitToolApproval: (
+    actionId: string,
+    onSuccess?: (decisions: Agents.ToolApprovalResolution[]) => void,
+  ) => void;
   submitAskAnswer: (
     actionId: string,
     resolution: string | Record<string, string>,
@@ -462,7 +467,7 @@ export function useResumeSubmit(host: ApprovalResumeHost | null = null): {
   const { setAskStatus } = useAskSubmitStatus();
 
   const submitToolApproval = useCallback(
-    (actionId: string) => {
+    (actionId: string, onSuccess?: (decisions: Agents.ToolApprovalResolution[]) => void) => {
       const fields = transport ? null : (resumeHost?.readFields() ?? null);
       const decisions = getDecisions(actionId);
       if ((!transport && !fields) || decisions.length === 0 || !isReady(actionId)) return;
@@ -471,14 +476,17 @@ export function useResumeSubmit(host: ApprovalResumeHost | null = null): {
       const callbacks = {
         onSuccess: () => {
           setStatus(actionId, 'submitted');
-          if (!fields) return;
-          if (resumeHost?.readFields()?.conversationId === fields.conversationId) {
-            const thread = resumeHost.readMessages();
-            const next = thread && markApproval(thread.messages, actionId, decisions);
-            if (next) thread.setMessages(next);
+          if (fields) {
+            if (resumeHost?.readFields()?.conversationId === fields.conversationId) {
+              const thread = resumeHost.readMessages();
+              const next = thread && markApproval(thread.messages, actionId, decisions);
+              if (next) thread.setMessages(next);
+            }
+            const pendingAtom = pendingApprovalActionFamily(fields.conversationId);
+            if (jotaiStore.get(pendingAtom)?.actionId === actionId)
+              jotaiStore.set(pendingAtom, null);
           }
-          const pendingAtom = pendingApprovalActionFamily(fields.conversationId);
-          if (jotaiStore.get(pendingAtom)?.actionId === actionId) jotaiStore.set(pendingAtom, null);
+          onSuccess?.(decisions);
         },
         onError: (error: unknown) => {
           const expired = isExpiredError(error);

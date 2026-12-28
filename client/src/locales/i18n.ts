@@ -48,7 +48,13 @@ const localeLoaders: Record<
   nl: () => import('./nl/translation.json'),
   nn: () => import('./nn/translation.json'),
   pl: () => import('./pl/translation.json'),
-  'pt-BR': () => import('./pt-BR/translation.json'),
+  'pt-BR': async () => {
+    const [translation, publication] = await Promise.all([
+      import('./pt-BR/translation.json'),
+      import('./pt-BR/publication.json'),
+    ]);
+    return { default: { ...translation.default, ...publication.default } };
+  },
   'pt-PT': () => import('./pt-PT/translation.json'),
   ru: () => import('./ru/translation.json'),
   sk: () => import('./sk/translation.json'),

@@ -862,33 +862,52 @@ const ContentPartsBody = memo(function ContentPartsBody({
     ],
   );
 
+  const showToolOutsideGroup = renderers?.showToolOutsideGroup;
+  const standalone = useCallback(
+    (part: StoredContentPart | undefined) => {
+      if (part?.type !== ContentTypes.TOOL_CALL || !showToolOutsideGroup) return false;
+      const call = part[ContentTypes.TOOL_CALL];
+      return call != null && 'name' in call && showToolOutsideGroup(call.name ?? '');
+    },
+    [showToolOutsideGroup],
+  );
   const groupParts = useCallback(
     (parts: PartWithIndex[]) => {
-      return groupSequentialToolCalls(parts).map((group) => {
-        if (group.type === 'single') {
-          return group;
-        }
-        const baseGroupId = toolGroupId(group.parts, fallbackScope);
-        const occurrence = resolvedToolGroupOccurrences.get(toolGroupAnchor(group.parts)) ?? 1;
-        const groupId = occurrence === 1 ? baseGroupId : `${baseGroupId}:occurrence:${occurrence}`;
-        /** Collected even when a parent phase hoists the files: the header still
-         *  reads them for the sites a web search visited. */
-        const seenAttachments = new Set<TAttachment>();
-        for (const { part } of group.parts) {
-          for (const attachment of attachmentsForPart(part) ?? []) {
-            seenAttachments.add(attachment);
+      return groupSequentialToolCalls(parts, showToolOutsideGroup ? standalone : undefined).map(
+        (group) => {
+          if (group.type === 'single') {
+            return group;
           }
-        }
-        const groupAttachments = hideAttachments ? undefined : Array.from(seenAttachments);
-        return {
-          ...group,
-          groupId,
-          groupAttachments,
-          sourceAttachments: Array.from(seenAttachments),
-        };
-      });
+          const baseGroupId = toolGroupId(group.parts, fallbackScope);
+          const occurrence = resolvedToolGroupOccurrences.get(toolGroupAnchor(group.parts)) ?? 1;
+          const groupId =
+            occurrence === 1 ? baseGroupId : `${baseGroupId}:occurrence:${occurrence}`;
+          /** Collected even when a parent phase hoists the files: the header still
+           *  reads them for the sites a web search visited. */
+          const seenAttachments = new Set<TAttachment>();
+          for (const { part } of group.parts) {
+            for (const attachment of attachmentsForPart(part) ?? []) {
+              seenAttachments.add(attachment);
+            }
+          }
+          const groupAttachments = hideAttachments ? undefined : Array.from(seenAttachments);
+          return {
+            ...group,
+            groupId,
+            groupAttachments,
+            sourceAttachments: Array.from(seenAttachments),
+          };
+        },
+      );
     },
-    [attachmentsForPart, fallbackScope, hideAttachments, resolvedToolGroupOccurrences],
+    [
+      attachmentsForPart,
+      fallbackScope,
+      hideAttachments,
+      resolvedToolGroupOccurrences,
+      showToolOutsideGroup,
+      standalone,
+    ],
   );
   const groupedParts = useMemo(
     () => (phaseSegments == null ? groupParts(sequentialParts) : []),
@@ -1085,7 +1104,10 @@ const ContentPartsBody = memo(function ContentPartsBody({
       isLast &&
       effectiveIsSubmitting &&
       phaseSegments.some((segment) => {
-        if (segment.type !== 'phase') {
+        if (
+          segment.type !== 'phase' ||
+          (showToolOutsideGroup && segment.content.some(standalone))
+        ) {
           return false;
         }
         return segment.synthesized === true
@@ -1174,7 +1196,10 @@ const ContentPartsBody = memo(function ContentPartsBody({
        *  see reasoning as it streams. A collapsed live row would unmount
        *  it, so a reasoning-bearing span stays unfolded for them — the
        *  same exception `ToolCallGroup` makes to its auto-collapse. */
-      if (synthesized && awaitsReader(segment, showThinking)) {
+      if (
+        (showToolOutsideGroup && segment.content.some(standalone)) ||
+        (synthesized && awaitsReader(segment, showThinking))
+      ) {
         return [
           renderSegment(
             segment.content,

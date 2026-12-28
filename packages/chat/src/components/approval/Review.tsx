@@ -41,6 +41,19 @@ export type PendingToolApprovalPanelProps = {
   /** The host's decision controls for one paused call. The panel draws the call's title,
    *  description and preview above them. */
   renderRequest: (props: ApprovalRequestRenderProps) => ReactNode;
+  customReview?: {
+    matches: (name: string) => boolean;
+    pendingLabel: string;
+    render: (
+      props: ApprovalRequestRenderProps & {
+        preview: { body: string; truncated: boolean };
+        locked: boolean;
+        submit: (() => void) | undefined;
+      },
+    ) => ReactNode;
+    onSubmitted?: (decision: Agents.ToolApprovalResolution) => void;
+  };
+  filter?: (name: string) => boolean;
   /** Host-drawn collapse control. Omitted, the package draws a quiet icon button. */
   renderCollapse?: (props: { onClick: () => void; label: string }) => ReactElement;
 };
@@ -52,9 +65,13 @@ export const PendingToolApprovalPanel: MemoExoticComponent<
   triggerRef,
   localize,
   renderRequest,
+  customReview,
+  filter,
   renderCollapse,
 }: PendingToolApprovalPanelProps) {
-  const pendingAction = usePendingToolApproval(conversationId);
+  const pending = usePendingToolApproval(conversationId);
+  const pendingAction =
+    filter && !pending?.payload.action_requests.some(({ name }) => filter(name)) ? null : pending;
   const [open, setOpen] = useAtom(approvalPanelOpenFamily(conversationId));
   const { getDecision, getDecisions, getStatus, isReady } = useApprovalContext();
   const { submitToolApproval } = useResumeSubmit();
@@ -118,20 +135,40 @@ export const PendingToolApprovalPanel: MemoExoticComponent<
   const status = getStatus(pendingAction.actionId);
   const locked = status === 'submitting' || status === 'submitted' || status === 'expired';
   const batch = reviews.length > 1;
+  const customLabel =
+    reviews.length === 1 && customReview?.matches(reviews[0].request.name)
+      ? customReview.pendingLabel
+      : undefined;
+  const submit = () => {
+    submitToolApproval(pendingAction.actionId, (decisions) => {
+      if (!customReview?.onSubmitted) return;
+      for (const { request } of reviews) {
+        if (!customReview.matches(request.name)) continue;
+        const decision = decisions.find(
+          ({ tool_call_id }) => tool_call_id === request.tool_call_id,
+        );
+        if (decision) customReview.onSubmitted(decision);
+      }
+    });
+  };
   /** One dot per call while they fit beside the count; a longer batch is said by the count alone,
    *  so the footer never pushes Continue out of the panel. */
   const dots = batch && reviews.length <= MAX_PROGRESS_DOTS;
+  const panelId = filter
+    ? `pending-tool-approval-panel-${conversationId}`
+    : 'pending-tool-approval-panel';
+  const titleId = `${panelId}-title`;
 
   return (
     <div
-      id="pending-tool-approval-panel"
+      id={panelId}
       /* The absolute review layer spans the composer width, but only its card
        * is painted and interactive. Let the thread receive clicks through the
        * transparent remainder of the layer. */
       ref={regionRef}
       className="pointer-events-none absolute bottom-28 z-10 w-full"
       role="region"
-      aria-labelledby="pending-tool-approval-title"
+      aria-labelledby={titleId}
       aria-live="polite"
     >
       {/* A tray that holds one card per paused call: the tray carries the panel's own header and
@@ -142,13 +179,11 @@ export const PendingToolApprovalPanel: MemoExoticComponent<
         <div className="flex shrink-0 items-center justify-between gap-2 ps-3.25 pe-2.25">
           <div className="flex min-w-0 items-center gap-2">
             <ShieldQuestion className="text-text-secondary size-3.5 shrink-0" aria-hidden="true" />
-            <p
-              id="pending-tool-approval-title"
-              className="text-text-secondary text-xs font-medium wrap-anywhere"
-            >
-              {localize(batch ? 'com_ui_review_actions' : 'com_ui_review_action', {
-                0: reviews.length,
-              })}
+            <p id={titleId} className="text-text-secondary text-xs font-medium wrap-anywhere">
+              {customLabel ??
+                localize(batch ? 'com_ui_review_actions' : 'com_ui_review_action', {
+                  0: reviews.length,
+                })}
             </p>
           </div>
           <TooltipAnchor
@@ -175,37 +210,52 @@ export const PendingToolApprovalPanel: MemoExoticComponent<
           />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-          {reviews.map(({ request, config, preview }, index) => (
-            <ApprovalCard
-              key={request.tool_call_id}
-              actionId={pendingAction.actionId}
-              toolCallId={request.tool_call_id}
-              toolName={request.name}
-              preview={preview}
-              localize={localize}
-              index={batch ? index : undefined}
-            >
-              {config != null ? (
-                renderRequest({
-                  approval: {
-                    actionId: pendingAction.actionId,
-                    allowed_decisions: config.allowed_decisions,
-                    remember_scope: config.remember_scope,
-                    remember_unavailable: config.remember_unavailable,
-                    description: preview.description,
-                    allow_always: config.allow_always === true,
-                  },
-                  toolCallId: request.tool_call_id,
-                  args: request.arguments,
-                })
-              ) : (
-                <p className="text-text-warning flex items-center gap-1.5 text-xs" role="alert">
-                  <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-                  {localize('com_ui_approval_unavailable')}
-                </p>
-              )}
-            </ApprovalCard>
-          ))}
+          {reviews.map(({ request, config, preview }, index) => {
+            const props = config && {
+              approval: {
+                actionId: pendingAction.actionId,
+                allowed_decisions: config.allowed_decisions,
+                remember_scope: config.remember_scope,
+                remember_unavailable: config.remember_unavailable,
+                description: preview.description,
+                allow_always: config.allow_always === true,
+              },
+              toolCallId: request.tool_call_id,
+              args: request.arguments,
+            };
+            if (props && customReview?.matches(request.name)) {
+              return (
+                <div key={request.tool_call_id}>
+                  {customReview.render({
+                    ...props,
+                    preview,
+                    locked,
+                    submit: customLabel != null ? submit : undefined,
+                  })}
+                </div>
+              );
+            }
+            return (
+              <ApprovalCard
+                key={request.tool_call_id}
+                actionId={pendingAction.actionId}
+                toolCallId={request.tool_call_id}
+                toolName={request.name}
+                preview={preview}
+                localize={localize}
+                index={batch ? index : undefined}
+              >
+                {props != null ? (
+                  renderRequest(props)
+                ) : (
+                  <p className="text-text-warning flex items-center gap-1.5 text-xs" role="alert">
+                    <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+                    {localize('com_ui_approval_unavailable')}
+                  </p>
+                )}
+              </ApprovalCard>
+            );
+          })}
         </div>
         {(status === 'expired' || status === 'error') && (
           <p
@@ -216,41 +266,45 @@ export const PendingToolApprovalPanel: MemoExoticComponent<
             {localize(status === 'expired' ? 'com_ui_approval_expired' : 'com_ui_approval_error')}
           </p>
         )}
-        <div className="flex shrink-0 items-center justify-between gap-3 ps-3.25">
-          <div className="flex min-w-0 items-center gap-2">
-            {dots && (
-              <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
-                {reviews.map(({ request }) => (
-                  <span
-                    key={request.tool_call_id}
-                    className={classes(
-                      'duration-theme-fast size-1.5 rounded-full transition-colors motion-reduce:transition-none',
-                      getDecision(pendingAction.actionId, request.tool_call_id) != null
-                        ? 'bg-text-primary'
-                        : 'bg-border-heavy',
-                    )}
-                  />
-                ))}
+        {customLabel == null && (
+          <div className="flex shrink-0 items-center justify-between gap-3 ps-3.25">
+            <div className="flex min-w-0 items-center gap-2">
+              {dots && (
+                <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
+                  {reviews.map(({ request }) => (
+                    <span
+                      key={request.tool_call_id}
+                      className={classes(
+                        'duration-theme-fast size-1.5 rounded-full transition-colors motion-reduce:transition-none',
+                        getDecision(pendingAction.actionId, request.tool_call_id) != null
+                          ? 'bg-text-primary'
+                          : 'bg-border-heavy',
+                      )}
+                    />
+                  ))}
+                </span>
+              )}
+              <span className="text-text-secondary text-xs">
+                {localize('com_ui_decisions_selected', {
+                  0: decisions.length,
+                  1: reviews.length,
+                })}
               </span>
-            )}
-            <span className="text-text-secondary text-xs">
-              {localize('com_ui_decisions_selected', {
-                0: decisions.length,
-                1: reviews.length,
-              })}
-            </span>
+            </div>
+            <Button
+              type="button"
+              size="compact"
+              shape="round"
+              variant="submit"
+              disabled={!isReady(pendingAction.actionId) || locked}
+              onClick={submit}
+            >
+              {status === 'submitting'
+                ? localize('com_ui_submitting')
+                : localize('com_ui_continue')}
+            </Button>
           </div>
-          <Button
-            type="button"
-            size="compact"
-            shape="round"
-            variant="submit"
-            disabled={!isReady(pendingAction.actionId) || locked}
-            onClick={() => submitToolApproval(pendingAction.actionId)}
-          >
-            {status === 'submitting' ? localize('com_ui_submitting') : localize('com_ui_continue')}
-          </Button>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -260,6 +314,8 @@ export type PendingToolApprovalButtonProps = {
   conversationId: string;
   triggerRef?: RefObject<HTMLButtonElement>;
   localize: ApprovalReviewCopy;
+  filter?: (name: string) => boolean;
+  labelForTool?: (name: string) => string | undefined;
   /** Host-drawn composer toggle. Omitted, the package draws the composer's own popover trigger,
    *  which stays lit while the panel is open. */
   renderToggle?: (props: {
@@ -276,12 +332,17 @@ export const PendingToolApprovalButton: MemoExoticComponent<
   conversationId,
   triggerRef,
   localize,
+  filter,
+  labelForTool,
   renderToggle,
 }: PendingToolApprovalButtonProps) {
   const pendingAction = usePendingToolApproval(conversationId);
   const [open, setOpen] = useAtom(approvalPanelOpenFamily(conversationId));
 
-  if (pendingAction == null) {
+  if (
+    pendingAction == null ||
+    (filter && !pendingAction.payload.action_requests.some(({ name }) => filter(name)))
+  ) {
     return null;
   }
 
@@ -291,7 +352,8 @@ export const PendingToolApprovalButton: MemoExoticComponent<
     <>
       <ShieldQuestion className="size-4" aria-hidden="true" />
       <span>
-        {localize(count === 1 ? 'com_ui_review_action' : 'com_ui_review_actions', { 0: count })}
+        {(count === 1 && labelForTool?.(pendingAction.payload.action_requests[0].name)) ||
+          localize(count === 1 ? 'com_ui_review_action' : 'com_ui_review_actions', { 0: count })}
       </span>
       {open ? (
         <ChevronDown className="size-3.5" aria-hidden="true" />
@@ -310,7 +372,9 @@ export const PendingToolApprovalButton: MemoExoticComponent<
       shape="round"
       variant="composer-trigger"
       aria-expanded={open}
-      aria-controls="pending-tool-approval-panel"
+      aria-controls={
+        filter ? `pending-tool-approval-panel-${conversationId}` : 'pending-tool-approval-panel'
+      }
       onClick={onClick}
       data-testid="pending-tool-approval-button"
     >

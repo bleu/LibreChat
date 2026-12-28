@@ -130,7 +130,10 @@ describe('app composer review panel', () => {
             <ChatSettingsContext.Provider value={{ ...defaultChatSettings, getEphemeralAgent }}>
               <ChatContext.Provider value={chatContextValue}>
                 <ApprovalProvider pendingAction={pendingAction}>
-                  <PendingToolApprovalPanel conversationId="conversation-1" />
+                  <PendingToolApprovalPanel
+                    conversationId="conversation-1"
+                    requestChange={jest.fn()}
+                  />
                 </ApprovalProvider>
               </ChatContext.Provider>
             </ChatSettingsContext.Provider>

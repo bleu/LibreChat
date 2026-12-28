@@ -657,10 +657,11 @@ const ChatForm = memo(function ChatForm({
             disabled={disableInputs}
           />
         </Suspense>
-        {index === 0 && conversationId != null && (
+        {conversationId != null && (
           <PendingToolApprovalButton
             conversationId={conversationId}
             triggerRef={approvalTriggerRef}
+            publicationOnly={index !== 0}
           />
         )}
       </div>
@@ -800,10 +801,15 @@ const ChatForm = memo(function ChatForm({
               <AskUserQuestionPopover conversationId={conversationId} textAreaRef={textAreaRef} />
             </Suspense>
           )}
-          {index === 0 && conversationId != null && (
+          {conversationId != null && (
             <PendingToolApprovalPanel
               conversationId={conversationId}
               triggerRef={approvalTriggerRef}
+              publicationOnly={index !== 0}
+              requestChange={(text) => {
+                steering.enqueue(localize('com_ui_publication_change_message', { 0: text }));
+                steering.rewakeDrain(conversationId);
+              }}
             />
           )}
           <Suspense fallback={null}>
