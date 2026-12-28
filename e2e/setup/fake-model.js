@@ -162,6 +162,8 @@ const TWO_ARTIFACT_REPLY_MARKER = 'E2E_TWO_ARTIFACT_REPLY';
 const BACKGROUND_DISPATCH_MARKER = 'E2E_BACKGROUND_DISPATCH:';
 const BACKGROUND_COLLECT_MARKER = 'E2E_BACKGROUND_COLLECT:';
 const TOOL_APPROVAL_MARKER = 'E2E_TOOL_APPROVAL:';
+const PUBLICATION_PROMPT = 'Salve Novos_compradores_R2.xlsx na pasta de testes da publicação.';
+const PUBLICATION_CHANGE = 'Prepare uma nova prévia de publicação com esta alteração';
 /** `E2E_FLUX_IMAGE:<generate|finetuned>:<polling|legacy|foreign>:<label>` calls the Flux tool. */
 const FLUX_IMAGE_MARKER = 'E2E_FLUX_IMAGE:';
 /** `E2E_IMAGE_CODE:<both|code>:<label>`: `both` generates a Flux image and then runs bash_tool in
@@ -250,6 +252,10 @@ const DEFERRED_OAUTH_TOOL_NAME = 'echo_mcp_e2e-oauth-deferred';
 const ASK_USER_QUESTION_NAME = 'ask_user_question';
 const CHECK_BACKGROUND_TASK_TOOL_NAME = 'check_background_task';
 const APPROVAL_TOOL_NAME = 'approval_probe_mcp_e2e-memory';
+const PUBLICATION_TOOL_NAME = 'publish_file_mcp_publication';
+const PUBLICATION_PREVIEW = 'preview_publication_mcp_publication';
+const PUBLICATION_PREVIEW_ID = 'call_e2e_publication_preview';
+const PUBLICATION_WRITE_PREFIX = 'call_e2e_publication_write_';
 const WORK_ITEM_TOOL_NAME = 'create_work_item_mcp_e2e-memory';
 const APPROVAL_TOOL_CALL_PREFIX = 'call_e2e_approval_';
 const BACKGROUND_DISPATCH_TOOL_CALL_ID = 'call_e2e_background_dispatch';
@@ -4289,6 +4295,56 @@ function resolveResponses({ graph, messages, text, toolNames }) {
     return approvalToolResponses(approvalLabel, toolNames);
   }
 
+  if (
+    (text.startsWith(PUBLICATION_PROMPT) || text.startsWith(PUBLICATION_CHANGE)) &&
+    toolNames.has(PUBLICATION_PREVIEW)
+  ) {
+    const changed = text.startsWith(PUBLICATION_CHANGE);
+    const collision = text.includes('Colisao');
+    let folder = 'Publicacao';
+    let suffix = 'original';
+    if (collision) {
+      folder = 'Colisao';
+      suffix = 'collision';
+    } else if (changed) {
+      folder = 'Revisoes\\Documentos de teste com um caminho comprido\\Planilhas  revisadas';
+      suffix = 'revised';
+    }
+    const name = changed ? 'Compradores_revisado.xlsx' : 'Novos_compradores_R2.xlsx';
+    const previewId = `${PUBLICATION_PREVIEW_ID}_${suffix}`;
+    return {
+      responses: ['', ''],
+      resolveInvocation: (messages) => {
+        const last = messages.at(-1);
+        if (messageType(last ?? {}) !== 'tool' || last.tool_call_id !== previewId) {
+          return null;
+        }
+        return {
+          toolCalls: [
+            {
+              id: `${PUBLICATION_WRITE_PREFIX}${suffix}`,
+              name: PUBLICATION_TOOL_NAME,
+              args: JSON.parse(getContentText(last.content)),
+              type: 'tool_call',
+            },
+          ],
+        };
+      },
+      toolCalls: [
+        {
+          id: previewId,
+          name: PUBLICATION_PREVIEW,
+          args: {
+            source: 'Novos_compradores_R2.xlsx',
+            version_id: text.match(/\be2e-cor-836-[\d-]+\b/)?.[0] ?? 'e2e-cor-836-r2',
+            destination: `G:\\TESTES\\${folder}\\${name}`,
+          },
+          type: 'tool_call',
+        },
+      ],
+    };
+  }
+
   const reply = replyResponses(text);
   if (reply) {
     return reply;
@@ -4675,8 +4731,20 @@ module.exports = function fakeModelHook(run, context) {
     resolveOnStream: (streamMessages, streamOptions, runManager) =>
       sessionOutcome(streamMessages) ??
       approvalOutcomeResponses(streamMessages) ??
+      publicationOutcome(streamMessages) ??
       resolveOnStream?.(streamMessages, streamOptions, runManager) ??
       null,
     modelCallbacks: context?.modelCallbacks,
   });
 };
+
+function publicationOutcome(messages) {
+  const last = messages.at(-1);
+  if (
+    messageType(last ?? {}) !== 'tool' ||
+    !last.tool_call_id?.startsWith(PUBLICATION_WRITE_PREFIX)
+  ) {
+    return null;
+  }
+  return { responses: ['Pedido de publicação encerrado.'] };
+}

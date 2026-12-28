@@ -435,6 +435,56 @@ describe('useResumeSubmit', () => {
     expect(result.current.getRegisteredCount('action-1')).toBe(2);
   });
 
+  test('a new main approval does not clear a side conversation’s pending decision', () => {
+    const store = createStore();
+    const side = {
+      ...pendingAction,
+      actionId: 'side-action',
+      payload: {
+        ...pendingAction.payload,
+        type: 'tool_approval' as const,
+        action_requests: [
+          { name: 'publish_file_mcp_publication', arguments: {}, tool_call_id: 'side-call' },
+        ],
+        review_configs: [],
+      },
+    };
+    const host: ApprovalResumeHost = {
+      readFields: () => ({ conversationId: 'side-conversation', endpoint: 'agents' }),
+      submitToolApproval: mockApprovalMutate,
+      submitAskAnswer: mockAskMutate,
+      readMessages: () => null,
+    };
+    let main = pendingAction;
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <JotaiProvider store={store}>
+        <ApprovalProvider pendingAction={main}>
+          <ApprovalProvider isolated pendingAction={side}>
+            <ApprovalResumeHostProvider host={host}>{children}</ApprovalResumeHostProvider>
+          </ApprovalProvider>
+        </ApprovalProvider>
+      </JotaiProvider>
+    );
+    const { result, rerender } = renderHook(
+      () => ({ approval: useApprovalContext(), resume: useResumeSubmit() }),
+      { wrapper },
+    );
+    const decision = { tool_call_id: 'side-call', decision: 'approve' } as const;
+    act(() => result.current.approval.setDecision(side.actionId, 'side-call', decision));
+    main = { ...pendingAction, actionId: 'next-main-action' };
+    rerender();
+    expect(result.current.approval.isReady(side.actionId)).toBe(true);
+    act(() => result.current.resume.submitToolApproval(side.actionId));
+    expect(mockApprovalMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'side-conversation',
+        actionId: side.actionId,
+        decisions: [decision],
+      }),
+      expect.any(Object),
+    );
+  });
+
   test('retains a decision across a transient card unregister and re-register', () => {
     const { result } = renderHook(() => useApprovalContext(), { wrapper });
     const decision = { tool_call_id: 'call-1', decision: 'approve' } as const;

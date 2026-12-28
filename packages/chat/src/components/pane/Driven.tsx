@@ -9,6 +9,7 @@ import useQueueDrain from '../../react/steering/useQueueDrain';
 import { useOptionalSteerHost } from '../../react/steer/host';
 import { useDrivenContract } from '../../react/chat/driven';
 import { useSnapshot } from '../../react/snapshot';
+import { IsolatedApprovals } from './Approvals';
 import { ContractThread } from './Followed';
 
 export type DrivenThreadProps = {
@@ -74,7 +75,8 @@ export default function DrivenThread({
       isLoadingEarlier,
     ],
   );
-  return children == null ? thread : children(contract, thread);
+  const surface = children == null ? thread : children(contract, thread);
+  return chat ? <IsolatedApprovals chat={chat}>{surface}</IsolatedApprovals> : surface;
 }
 
 const noMessages: TMessage[] = [];

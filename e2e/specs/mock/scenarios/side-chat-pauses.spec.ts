@@ -15,7 +15,12 @@ import {
   uniqueAgentName,
   waitForDetachedSubagentsToSettle,
 } from '../agents.helpers';
-import { APPROVAL_PROMPT_MARKER, createApprovalAgent } from '../approvals.helpers';
+import {
+  APPROVAL_PROMPT_MARKER,
+  APPROVAL_TOOL_ID,
+  composerApprovalPanel,
+  createApprovalAgent,
+} from '../approvals.helpers';
 
 /**
  * A generation that pauses for the reader inside a side chat: the conversation a finished
@@ -66,12 +71,14 @@ async function continueBeside(
   label: string,
   text: string,
   createdAgentIds: string[],
+  tools?: string[],
 ): Promise<{ sideChat: Locator; conversationId: string }> {
   const other = await createAgent(page, uniqueAgentName('E2E Side Pause Other Child'));
   createdAgentIds.push(other.id);
   const parentName = uniqueAgentName('E2E Side Pause Parent');
   const parent = await createAgent(page, parentName, {
     subagents: { enabled: true, allowSelf: false, agent_ids: [child.id, other.id] },
+    ...(tools && { tools }),
   });
   createdAgentIds.push(parent.id);
 
@@ -213,6 +220,66 @@ test.describe('a pause inside a side chat', () => {
         for (const agentId of createdAgentIds.reverse()) {
           await cleanupAgent(page, agentId);
         }
+      }
+    }
+  });
+
+  test('COR-836 submits a side publication while the main chat awaits its own approval', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const label = `side-publication-${Date.now().toString(36)}`;
+    const created: string[] = [];
+    try {
+      const child = await createApprovalAgent(page, {
+        server: 'publication',
+        tool: 'publish_file_mcp_publication',
+        name: 'E2E Side Publication',
+        additionalTools: ['preview_publication_mcp_publication'],
+      });
+      created.push(child.id);
+      const { sideChat, conversationId } = await continueBeside(
+        page,
+        child,
+        label,
+        'Salve Novos_compradores_R2.xlsx na pasta de testes da publicação.',
+        created,
+        ['sys__server__sys_mcp_e2e-memory', APPROVAL_TOOL_ID],
+      );
+      const save = sideChat.getByRole('button', { name: 'Save to server', exact: true });
+      await expect(save).toBeVisible({ timeout: 30_000 });
+
+      const mainInput = page
+        .getByRole('textbox', { name: 'Message input' })
+        .and(page.locator(':not([data-side-chat] *)'));
+      await mainInput.fill(`${APPROVAL_PROMPT_MARKER}${label}`);
+      await mainInput.press('Enter');
+      const approve = composerApprovalPanel(page).getByRole('button', {
+        name: 'Approve',
+        exact: true,
+      });
+      await expect(approve).toBeVisible({ timeout: 30_000 });
+
+      const [resume] = await Promise.all([page.waitForRequest(isResumeRequest), save.click()]);
+      expect(resume.postDataJSON()).toMatchObject({
+        conversationId,
+        decisions: [
+          {
+            tool_call_id: expect.stringMatching(/^call_e2e_publication_write_/),
+            decision: 'approve',
+          },
+        ],
+      });
+      await expect(sideChat.getByText(/^File saved to/)).toBeVisible({ timeout: 30_000 });
+      await expect(approve).toBeVisible();
+      await composerApprovalPanel(page).getByRole('button', { name: 'Reject' }).click();
+      await composerApprovalPanel(page).getByRole('button', { name: 'Continue' }).click();
+      await expect(approve).toBeHidden({ timeout: 30_000 });
+    } finally {
+      try {
+        await waitForDetachedSubagentsToSettle(page, conversationIdFromUrl(page));
+      } finally {
+        for (const id of created.reverse()) await cleanupAgent(page, id);
       }
     }
   });

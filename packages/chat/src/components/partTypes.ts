@@ -60,6 +60,7 @@ export type PartRenderers = {
   defaultTool: ToolRenderer;
   /** Wraps every agent tool call's card, for state shared by all of them. */
   wrapTool?: (card: ReactNode, props: ToolRenderProps) => ReactNode;
+  showToolOutsideGroup?: (name: string) => boolean;
 };
 
 export type PartProps = Omit<PartRenderProps, 'part' | 'partIndex'> & {

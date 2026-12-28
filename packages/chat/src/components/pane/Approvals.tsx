@@ -1,13 +1,16 @@
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useStore } from 'jotai';
 import type { ReactNode } from 'react';
 import type { ApprovalResumeHost } from '../../react/approval';
 import type { Chat } from '../../core/chat';
 import { ApprovalResumeHostProvider, pendingApprovalActionFamily } from '../../react/approval';
+import ApprovalProvider from '../approval/context';
+import { useSnapshot } from '../../react/snapshot';
 
-export function Approvals({ chat, children }: { chat: Chat; children: ReactNode }): ReactNode {
+function usePendingApproval(chat: Chat) {
   const store = useStore();
-  const action = chat.pendingAction;
+  const subscribe = useCallback((listener: () => void) => chat.subscribe(listener), [chat]);
+  const action = useSnapshot(subscribe, () => chat.pendingAction);
   const id = action?.conversationId ?? chat.conversationId;
   useEffect(() => {
     if (!action) return;
@@ -17,6 +20,26 @@ export function Approvals({ chat, children }: { chat: Chat; children: ReactNode 
       if (store.get(pending) === action) store.set(pending, null);
     };
   }, [action, id, store]);
+  return action;
+}
+
+export function IsolatedApprovals({
+  chat,
+  children,
+}: {
+  chat: Chat;
+  children: ReactNode;
+}): ReactNode {
+  const action = usePendingApproval(chat);
+  return (
+    <ApprovalProvider isolated pendingAction={action}>
+      {children}
+    </ApprovalProvider>
+  );
+}
+
+export function Approvals({ chat, children }: { chat: Chat; children: ReactNode }): ReactNode {
+  usePendingApproval(chat);
   const host = useMemo<ApprovalResumeHost>(
     () => ({
       readFields() {

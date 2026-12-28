@@ -15,7 +15,6 @@ import {
 } from './helpers';
 
 const MCP_SERVER_NAME = 'e2e-memory';
-const MCP_SERVER_TOOL_ID = `sys__server__sys_mcp_${MCP_SERVER_NAME}`;
 const APPROVAL_TOOL_NAME = 'approval_probe';
 export const APPROVAL_TOOL_ID = `${APPROVAL_TOOL_NAME}_mcp_${MCP_SERVER_NAME}`;
 export const APPROVAL_PROMPT_MARKER = 'E2E_TOOL_APPROVAL:';
@@ -26,6 +25,12 @@ export const APPROVAL_REASON = `E2E approval required before running ${APPROVAL_
 export const APPROVAL_ERROR = 'Something went wrong submitting your decision. Please try again.';
 export const APPROVAL_EXPIRED = 'This request expired or was already handled.';
 const DESCRIPTION = 'Verifies human approval behavior for MCP tool calls in mock E2E tests.';
+const probe = {
+  server: MCP_SERVER_NAME,
+  tool: APPROVAL_TOOL_ID,
+  name: 'E2E Tool Approval Agent',
+  additionalTools: [] as string[],
+};
 const APPROVAL_AUDIT_DIR = path.join('/tmp', 'librechat-e2e-approval-audit');
 export const uniqueLabel = () => `${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
 const approvalInvocationPath = (value: string) =>
@@ -92,28 +97,27 @@ export function isResumeRequest(request: Request) {
   );
 }
 
-async function waitForApprovalTool(page: Page) {
+async function waitForApprovalTool(page: Page, { server, tool }: typeof probe) {
   const token = await getAccessToken(page);
   let latestTools: MCPToolsResponse | null = null;
 
   for (let attempt = 0; attempt < 20; attempt++) {
     latestTools = await fetchJson<MCPToolsResponse>(page, '/api/mcp/tools', token);
-    const tools = latestTools.servers?.[MCP_SERVER_NAME]?.tools ?? [];
-    if (tools.some((tool) => tool.pluginKey === APPROVAL_TOOL_ID)) {
+    const tools = latestTools.servers?.[server]?.tools ?? [];
+    if (tools.some(({ pluginKey }) => pluginKey === tool)) {
       return;
     }
     await page.waitForTimeout(500);
   }
 
-  expect(
-    latestTools?.servers?.[MCP_SERVER_NAME]?.tools,
-    `Expected ${MCP_SERVER_NAME} to expose ${APPROVAL_TOOL_ID}`,
-  ).toEqual(expect.arrayContaining([expect.objectContaining({ pluginKey: APPROVAL_TOOL_ID })]));
+  expect(latestTools?.servers?.[server]?.tools, `Expected ${server} to expose ${tool}`).toEqual(
+    expect.arrayContaining([expect.objectContaining({ pluginKey: tool })]),
+  );
 }
 
-export async function createApprovalAgent(page: Page): Promise<AgentDetail> {
+export async function createApprovalAgent(page: Page, fixture = probe): Promise<AgentDetail> {
   await page.goto(NEW_CHAT_PATH, { timeout: 10000 });
-  await waitForApprovalTool(page);
+  await waitForApprovalTool(page, fixture);
 
   const token = await getAccessToken(page);
   return requestJson<AgentDetail>(page, {
@@ -121,18 +125,18 @@ export async function createApprovalAgent(page: Page): Promise<AgentDetail> {
     token,
     method: 'POST',
     body: {
-      name: uniqueAgentName('E2E Tool Approval Agent'),
+      name: uniqueAgentName(fixture.name),
       description: DESCRIPTION,
       instructions: 'Use the requested approval probe tools and report their results.',
       provider: MOCK_ENDPOINTS[0].label,
       model: MOCK_ENDPOINTS[0].model,
-      tools: [MCP_SERVER_TOOL_ID, APPROVAL_TOOL_ID],
+      tools: [`sys__server__sys_mcp_${fixture.server}`, fixture.tool, ...fixture.additionalTools],
     },
   });
 }
 
-export async function createAndSelectApprovalAgent(page: Page): Promise<string> {
-  const agent = await createApprovalAgent(page);
+export async function createAndSelectApprovalAgent(page: Page, fixture = probe): Promise<string> {
+  const agent = await createApprovalAgent(page, fixture);
   const form = await openAgentBuilder(page);
   await form.getByRole('combobox', { name: 'Agent', exact: true }).click();
   await page.getByRole('option', { name: agent.name }).click();
